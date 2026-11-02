@@ -4,6 +4,7 @@ Progetto di Gestione dell'Innovazione e dei Progetti del gruppo Claudyboys
 
 Struttura delle cartelle:
 
+```text
 ./
 ├── pyproject.toml            # dipendenze e versioni (uv o venv)
 ├── README.md
@@ -45,3 +46,4 @@ Struttura delle cartelle:
         ├── input/            # audio, slide.pdf, appunti.md
         ├── work/             # blocks.json, slides.json, alignment.json, plan.json, check.json
         └── output/           # capitolo.typ, immagini/, libro.pdf
+```
