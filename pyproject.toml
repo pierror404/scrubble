@@ -1,0 +1,23 @@
+[project]
+name = "claudy-notes"
+version = "0.1.0"
+description = "Da registrazione, slide e appunti a un capitolo per lezione"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2", "numpy"]
+
+[project.optional-dependencies]
+real = ["faster-whisper", "sentence-transformers", "ollama", "pymupdf", "typst"]
+dev = ["pytest"]
+
+[project.scripts]
+libro = "libro.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
