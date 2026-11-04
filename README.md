@@ -32,8 +32,8 @@ Struttura delle cartelle:
 │   │   ├── llm.py            # Ollama
 │   │   └── typst.py
 |   ├── ui/
-|   |   ├── app.py        # avvio dell'interfaccia
-|   |   ├── pages/        # carica lezione · avanzamento · risultato e dubbi
+|   |   ├── app.py            # avvio dell'interfaccia
+|   |   ├── pages/            # carica lezione · avanzamento · risultato e dubbi
 |   |   └── assets/
 │   └── util/                 # escape per Typst, gestione dei tempi
 ├── tests/

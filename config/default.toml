@@ -8,7 +8,7 @@ typst_backend = "typst"                 # typst | fake
 language = "it"
 asr_model = "large-v3-turbo"
 embed_model = "BAAI/bge-m3"
-llm_model = "qwen3:4b"                  # controlla i nomi con: ollama list
+llm_model = "qwen3:4b"                  # controlla i nomi con: ollama list | llm_model = "gemma4:e4b"
 ollama_host = "http://localhost:11434"
 llm_num_ctx = 8192
 
