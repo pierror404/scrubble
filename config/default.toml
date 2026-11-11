@@ -36,8 +36,8 @@ fallback_section_blocks = 8
 # Controllo
 min_support = 0.5
 
-# Render
-template_path = "templates/libro.typ"
-typst_preamble = '''#import "libro.typ": *
-#show: libro'''
-chapter_title = ""
+# Libro (la cartella del template, copiata in book_dir)
+book_dir = "templates"
+book_main = "index.typ"
+book_title = ""      # se vuoto, functions.typ non viene toccato
+book_subject = ""

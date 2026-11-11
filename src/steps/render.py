@@ -1,9 +1,27 @@
-"""Passo 7 (regole): genera il file Typst per il tuo template e compila il PDF.
-Adatta le tre funzioni t_* alla sintassi del tuo template."""
+"""Passo 7 (regole): scrive la lezione nel progetto del libro (la cartella del template) e compila il PDF.
+
+Il progetto del libro ha la forma del tuo template:
+  index.typ, functions.typ, document-flow.typ, prefazione.typ, title-page.typ, bib.bib, lessons/
+Per ogni lezione il passo:
+  1. scrive lessons/<lettera>-<nome>.typ (solo contenuto: titolo, sezioni, paragrafi, immagini)
+  2. copia le immagini in lessons/images/<lettera>-<nome>/
+  3. aggiunge (o aggiorna) il blocco della lezione in document-flow.typ, in ordine di lettera
+  4. imposta title e subject in functions.typ (solo se indicati nel config)
+  5. compila index.typ
+
+Metadati opzionali della lezione: input/lesson.toml con le chiavi
+  title  = "Introduzione ai database"      # titolo del capitolo (predefinito: nome della cartella)
+  header = "Modulo 1 - Introduzione"       # testo dell'intestazione di pagina (predefinito: title)
+  order  = "a"                             # lettera del file (predefinito: la prima libera)
+"""
 from __future__ import annotations
 
+import json
 import re
 import shutil
+import string
+import tomllib
+import unicodedata
 from pathlib import Path
 
 from ..context import Context
@@ -34,8 +52,12 @@ def paragraph(text: str, bold_terms: list[str]) -> str:
     return t
 
 
+def _img(prefix: str, slide: Slide) -> str:
+    return f"{prefix}/{Path(slide.image).name}"
+
+
 def _with_blocks(ctx: Context, plan: Plan, blocks: list[Block], slides: list[Slide],
-                 notes: list[Note], align: Alignment) -> list[str]:
+                 notes: list[Note], align: Alignment, img_prefix: str) -> list[str]:
     cfg = ctx.cfg
     by_id = {b.id: b for b in blocks}
     sec_of = {bid: i for i, s in enumerate(plan.sections) for bid in s.block_ids}
@@ -59,7 +81,7 @@ def _with_blocks(ctx: Context, plan: Plan, blocks: list[Block], slides: list[Sli
         slides_here = {align.block_to_slide.get(i) for i in sec.block_ids}
         for bid in sec.block_ids:
             for s in placed.get(bid, []):
-                lines += [t_image(s.image, f"Slide {s.index}: {s.title}"), ""]
+                lines += [t_image(_img(img_prefix, s), f"Slide {s.index}: {s.title}"), ""]
             b = by_id[bid]
             lines += [f"// src: {b.id} {fmt_time(b.start)}", paragraph(b.final_text, sec.bold_terms), ""]
         mine = [n for n in notes if align.note_to_slide.get(n.id) in slides_here]
@@ -69,16 +91,16 @@ def _with_blocks(ctx: Context, plan: Plan, blocks: list[Block], slides: list[Sli
                 lines += [f"// src: {n.id}", paragraph(n.text, []), ""]
         for s, c in deferred.get(si, []):
             lines += [f"// IMG slide_{s.index:02d} confidenza {c:.2f}: da collocare",
-                      t_image(s.image, f"Slide {s.index}: {s.title}"), ""]
+                      t_image(_img(img_prefix, s), f"Slide {s.index}: {s.title}"), ""]
     return lines
 
 
-def _slides_only(slides: list[Slide], notes: list[Note], align: Alignment) -> list[str]:
+def _slides_only(slides: list[Slide], notes: list[Note], align: Alignment, img_prefix: str) -> list[str]:
     lines: list[str] = []
     for s in slides:
         lines += [t_heading(2, s.title), ""]
         if s.image:
-            lines += [t_image(s.image, f"Slide {s.index}: {s.title}"), ""]
+            lines += [t_image(_img(img_prefix, s), f"Slide {s.index}: {s.title}"), ""]
         body = [ln.strip() for ln in s.text.splitlines()[1:] if ln.strip()]
         lines += [paragraph(" ".join(body), []), ""] if body else []
         for n in notes:
@@ -87,21 +109,130 @@ def _slides_only(slides: list[Slide], notes: list[Note], align: Alignment) -> li
     return lines
 
 
+# ---- Il libro: file della lezione, document-flow.typ, functions.typ -----
+def slugify(title: str) -> str:
+    """'Introduzione ai database' -> 'introduzioneAiDatabase'."""
+    ascii_ = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    words = re.findall(r"[A-Za-z0-9]+", ascii_)
+    if not words:
+        return "lezione"
+    return words[0].lower() + "".join(w.capitalize() for w in words[1:])
+
+
+def read_meta(lesson_root: Path) -> dict:
+    p = lesson_root / "input" / "lesson.toml"
+    return tomllib.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def lesson_filename(ctx: Context, title: str, meta: dict, lessons_dir: Path) -> str:
+    """Assegna <lettera>-<nome>.typ e lo ricorda in work/book_entry.json, così rilanciare riusa lo stesso file."""
+    cache = ctx.lesson.work_dir / "book_entry.json"
+    if cache.exists():
+        return json.loads(cache.read_text(encoding="utf-8"))["filename"]
+    taken = {p.stem.split("-", 1)[0] for p in lessons_dir.glob("*.typ")}
+    letter = meta.get("order")
+    if letter is not None and letter in taken:
+        raise ValueError(f"La lettera '{letter}' è già usata in {lessons_dir}")
+    if letter is None:
+        letter = next((c for c in string.ascii_lowercase if c not in taken), None)
+        if letter is None:
+            raise RuntimeError("Lettere a-z esaurite: indica 'order' in lesson.toml")
+    filename = f"{letter}-{slugify(title)}.typ"
+    cache.write_text(json.dumps({"filename": filename}), encoding="utf-8")
+    return filename
+
+
+_FLOW = re.compile(
+    r'#set page\(\s*header:\s*\[#align\(right\)\[#emph\[[^\]]*\]\]\],?\s*\)\s*'
+    r'#include "lessons/([^"]+)"\s*#pagebreak\(\)[ \t]*\n?')
+
+
+def flow_block(filename: str, header: str) -> str:
+    return (
+        "#set page(\n"
+        f"  header: [#align(right)[#emph[{esc(header)}]]],\n"
+        ")\n\n"
+        f'#include "lessons/{filename}"\n\n'
+        "#pagebreak()\n"
+    )
+
+
+def register_lesson(text: str, filename: str, header: str) -> str:
+    """Aggiorna il blocco della lezione se c'è già, altrimenti lo inserisce in ordine di nome file."""
+    block = flow_block(filename, header)
+    matches = list(_FLOW.finditer(text))
+    for m in matches:
+        if m.group(1) == filename:
+            return text[: m.start()] + block + text[m.end():]
+    for m in matches:
+        if m.group(1) > filename:
+            return text[: m.start()] + block + "\n" + text[m.start():]
+    if matches:
+        end = matches[-1].end()
+        return text[:end] + "\n" + block + text[end:]
+    sep = "" if not text or text.endswith("\n\n") else ("\n" if text.endswith("\n") else "\n\n")
+    return text + sep + block
+
+
+def typst_str(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def set_let(text: str, name: str, value: str) -> str:
+    line = f"#let {name} = {typst_str(value)}"
+    pat = re.compile(rf"^#let {name}\s*=.*$", re.M)
+    if pat.search(text):
+        return pat.sub(lambda m: line, text, count=1)
+    return text.rstrip("\n") + "\n" + line + "\n"
+
+
 def run(ctx: Context) -> None:
+    cfg = ctx.cfg
     plan = ctx.load("plan.json", Plan)
     blocks = ctx.load("blocks_final.json", Block)
     slides = ctx.load("slides.json", Slide)
     notes = ctx.load("notes.json", Note)
     align = ctx.load("alignment.json", Alignment)
 
-    title = ctx.cfg.chapter_title or ctx.lesson.root.name
-    lines = [ctx.cfg.typst_preamble, "", t_heading(1, title), ""]
-    lines += _with_blocks(ctx, plan, blocks, slides, notes, align) if blocks else _slides_only(slides, notes, align)
+    book = Path(cfg.book_dir)
+    if not (book / cfg.book_main).exists():
+        raise FileNotFoundError(
+            f"Cartella del libro non valida: {book}. Copia lì il template (deve contenere {cfg.book_main}).")
+    lessons_dir = book / "lessons"
+    lessons_dir.mkdir(exist_ok=True)
 
-    out = ctx.lesson.out_dir
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "capitolo.typ").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    template = Path(ctx.cfg.template_path)
-    if template.exists():
-        shutil.copy(template, out / template.name)
-    ctx.ad.typst.compile(out / "capitolo.typ", out / "libro.pdf")
+    meta = read_meta(ctx.lesson.root)
+    title = meta.get("title") or ctx.lesson.root.name
+    header = meta.get("header") or title
+    filename = lesson_filename(ctx, title, meta, lessons_dir)
+    stem = Path(filename).stem
+    img_prefix = f"images/{stem}"
+
+    lines = [t_heading(1, title), ""]
+    lines += (_with_blocks(ctx, plan, blocks, slides, notes, align, img_prefix) if blocks
+              else _slides_only(slides, notes, align, img_prefix))
+    content = "\n".join(lines) + "\n"
+    (lessons_dir / filename).write_text(content, encoding="utf-8")
+    ctx.lesson.out_dir.mkdir(parents=True, exist_ok=True)
+    (ctx.lesson.out_dir / "lezione.typ").write_text(content, encoding="utf-8")
+
+    src_images = ctx.lesson.out_dir / "images"
+    if src_images.exists():
+        shutil.copytree(src_images, lessons_dir / "images" / stem, dirs_exist_ok=True)
+
+    flow = book / "document-flow.typ"
+    flow_text = flow.read_text(encoding="utf-8") if flow.exists() else ""
+    flow.write_text(register_lesson(flow_text, filename, header), encoding="utf-8")
+
+    functions = book / "functions.typ"
+    if functions.exists() and (cfg.book_title or cfg.book_subject):
+        text = functions.read_text(encoding="utf-8")
+        if cfg.book_title:
+            text = set_let(text, "title", cfg.book_title)
+        if cfg.book_subject:
+            text = set_let(text, "subject", cfg.book_subject)
+        functions.write_text(text, encoding="utf-8")
+
+    pdf = book / "libro.pdf"
+    ctx.ad.typst.compile(book / cfg.book_main, pdf)
+    shutil.copy(pdf, ctx.lesson.out_dir / "libro.pdf")

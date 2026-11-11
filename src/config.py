@@ -39,9 +39,10 @@ class Config:
 
     min_support: float = 0.5
 
-    template_path: str = "templates/libro.typ"
-    typst_preamble: str = '#import "libro.typ": *\n#show: libro'
-    chapter_title: str = ""
+    book_dir: str = "data/libro"      # copia del template: index.typ, functions.typ, lessons/...
+    book_main: str = "index.typ"      # file da compilare
+    book_title: str = ""              # scritto in functions.typ (#let title)
+    book_subject: str = ""            # scritto in functions.typ (#let subject)
 
 
 def load_config(path: str | Path | None = None, fake: bool = False) -> Config:
