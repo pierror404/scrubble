@@ -6,3 +6,5 @@ pyvenv.cfg
 data/
 src/claudy_notes.egg-info/
 share/
+__pycache__/
+.pytest_cache/
