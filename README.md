@@ -13,7 +13,7 @@ Struttura delle cartelle:
 │   └── default.toml          # nomi dei modelli, soglie, percorsi
 ├── templates/
 │   └── libro.typ             # il tuo template già pronto
-├── src/libro/
+├── src/
 │   ├── cli.py                # "libro run <lezione>", "libro step <nome>"
 │   ├── config.py
 │   ├── models.py             # pydantic: Blocco, Slide, Abbinamento, Piano, Capitolo
@@ -32,9 +32,9 @@ Struttura delle cartelle:
 │   │   ├── llm.py            # Ollama
 │   │   └── typst.py
 |   ├── ui/
-|   |       ├── app.py        # avvio dell'interfaccia
-|   |       ├── pages/        # carica lezione · avanzamento · risultato e dubbi
-|   |       └── assets/
+|   |   ├── app.py            # avvio dell'interfaccia
+|   |   ├── pages/            # carica lezione · avanzamento · risultato e dubbi
+|   |   └── assets/
 │   └── util/                 # escape per Typst, gestione dei tempi
 ├── tests/
 │   ├── fixtures/             # lezione finta di 2 minuti

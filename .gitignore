@@ -4,3 +4,5 @@ Lib/
 Scripts/
 pyvenv.cfg
 data/
+src/claudy_notes.egg-info/
+share/
