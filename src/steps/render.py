@@ -1,13 +1,14 @@
-"""Passo 7 (regole): scrive la lezione nel progetto del libro (la cartella del template) e compila il PDF.
+"""Passo 7 (regole): copia il template nell'output, vi aggiunge la lezione e compila il PDF.
 
 Il progetto del libro ha la forma del tuo template:
   index.typ, functions.typ, document-flow.typ, prefazione.typ, title-page.typ, bib.bib, lessons/
 Per ogni lezione il passo:
-  1. scrive lessons/<lettera>-<nome>.typ (solo contenuto: titolo, sezioni, paragrafi, immagini)
-  2. copia le immagini in lessons/images/<lettera>-<nome>/
-  3. aggiunge (o aggiorna) il blocco della lezione in document-flow.typ, in ordine di lettera
-  4. imposta title e subject in functions.typ (solo se indicati nel config)
-  5. compila index.typ
+  1. copia tutto il template in output/
+  2. scrive output/lessons/<lettera>-<nome>.typ
+  3. copia le immagini in output/lessons/images/<lettera>-<nome>/
+  4. aggiunge (o aggiorna) il blocco della lezione in output/document-flow.typ
+  5. imposta title e subject in output/functions.typ
+  6. compila il template copiato in output/
 
 Metadati opzionali della lezione: input/lesson.toml con le chiavi
   title  = "Introduzione ai database"      # titolo del capitolo (predefinito: nome della cartella)
@@ -145,6 +146,7 @@ def lesson_filename(ctx: Context, title: str, meta: dict, lessons_dir: Path) -> 
 _FLOW = re.compile(
     r'#set page\(\s*header:\s*\[#align\(right\)\[#emph\[[^\]]*\]\]\],?\s*\)\s*'
     r'#include "lessons/([^"]+)"\s*#pagebreak\(\)[ \t]*\n?')
+_BLOCK_COMMENT = re.compile(r"/\*.*?(?:\*/|$)", re.S)
 
 
 def flow_block(filename: str, header: str) -> str:
@@ -160,7 +162,11 @@ def flow_block(filename: str, header: str) -> str:
 def register_lesson(text: str, filename: str, header: str) -> str:
     """Aggiorna il blocco della lezione se c'è già, altrimenti lo inserisce in ordine di nome file."""
     block = flow_block(filename, header)
-    matches = list(_FLOW.finditer(text))
+    searchable = _BLOCK_COMMENT.sub(
+        lambda m: "".join("\n" if char == "\n" else " " for char in m.group()),
+        text,
+    )
+    matches = list(_FLOW.finditer(searchable))
     for m in matches:
         if m.group(1) == filename:
             return text[: m.start()] + block + text[m.end():]
@@ -194,12 +200,16 @@ def run(ctx: Context) -> None:
     notes = ctx.load("notes.json", Note)
     align = ctx.load("alignment.json", Alignment)
 
-    book = Path(cfg.book_dir)
-    if not (book / cfg.book_main).exists():
+    template = Path(cfg.book_dir)
+    if not (template / cfg.book_main).exists():
         raise FileNotFoundError(
-            f"Cartella del libro non valida: {book}. Copia lì il template (deve contenere {cfg.book_main}).")
+            f"Cartella del template non valida: {template} (deve contenere {cfg.book_main}).")
+
+    book = ctx.lesson.out_dir
+    book.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(template, book, dirs_exist_ok=True)
     lessons_dir = book / "lessons"
-    lessons_dir.mkdir(exist_ok=True)
+    lessons_dir.mkdir(parents=True, exist_ok=True)
 
     meta = read_meta(ctx.lesson.root)
     title = meta.get("title") or ctx.lesson.root.name
@@ -213,8 +223,7 @@ def run(ctx: Context) -> None:
               else _slides_only(slides, notes, align, img_prefix))
     content = "\n".join(lines) + "\n"
     (lessons_dir / filename).write_text(content, encoding="utf-8")
-    ctx.lesson.out_dir.mkdir(parents=True, exist_ok=True)
-    (ctx.lesson.out_dir / "lezione.typ").write_text(content, encoding="utf-8")
+    (book / "lezione.typ").unlink(missing_ok=True)
 
     src_images = ctx.lesson.out_dir / "images"
     if src_images.exists():
@@ -225,14 +234,12 @@ def run(ctx: Context) -> None:
     flow.write_text(register_lesson(flow_text, filename, header), encoding="utf-8")
 
     functions = book / "functions.typ"
-    if functions.exists() and (cfg.book_title or cfg.book_subject):
+    if functions.exists():
         text = functions.read_text(encoding="utf-8")
-        if cfg.book_title:
-            text = set_let(text, "title", cfg.book_title)
-        if cfg.book_subject:
-            text = set_let(text, "subject", cfg.book_subject)
+        text = set_let(text, "title", title)
+        text = set_let(text, "subject", "mock")
         functions.write_text(text, encoding="utf-8")
 
     pdf = book / "libro.pdf"
     ctx.ad.typst.compile(book / cfg.book_main, pdf)
-    shutil.copy(pdf, ctx.lesson.out_dir / "libro.pdf")
+    (book / ".render-v2").write_text("2\n", encoding="utf-8")

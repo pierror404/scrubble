@@ -70,7 +70,7 @@ class OllamaLLM:
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
             format=fmt,
-            options={"temperature": 0, "num_ctx": self.num_ctx},
+            options={"temperature": 0, "num_ctx": self.num_ctx, "llm_think": False},
         )
         return _THINK.sub("", r["message"]["content"]).strip()
 

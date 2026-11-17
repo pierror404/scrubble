@@ -45,5 +45,5 @@ Struttura delle cartelle:
     └── lezioni/<id>/
         ├── input/            # audio, slide.pdf, appunti.md
         ├── work/             # blocks.json, slides.json, alignment.json, plan.json, check.json
-        └── output/           # capitolo.typ, immagini/, libro.pdf
+        └── output/           # copia completa del template, lessons/, immagini/, libro.pdf
 ```
