@@ -6,7 +6,7 @@ Uso:   python3 app.py          (poi si apre da solo il browser)
        python3 app.py 9000     (per usare un'altra porta)
 
 File necessari (nella stessa cartella):
-    app.py, index.html
+    app.py, index.html, pdf.min.mjs, pdf.worker.min.mjs
 
 Struttura delle cartelle (accanto a questo file):
     pdf/
@@ -33,6 +33,8 @@ HOST = "127.0.0.1"
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 
 INDEX_FILE = BASE / "index.html"
+# Libreria PDF.js (stessa cartella di app.py): serve per disegnare le pagine dei PDF
+LIBRERIE = {"/pdf.min.mjs", "/pdf.worker.min.mjs"}
 
 
 def make_sample_pdf(title: str, pages: int = 4) -> bytes:
@@ -125,6 +127,12 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(scan()).encode("utf-8")
             return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
 
+        if path in LIBRERIE:
+            file = BASE / path.lstrip("/")
+            if file.is_file():
+                return self._send(200, file.read_bytes(), "text/javascript; charset=utf-8",
+                                  {"Cache-Control": "max-age=86400"})
+
         if path.startswith("/pdf/"):
             parts = unquote(path[len("/pdf/"):]).split("/")
             if len(parts) == 2:
@@ -141,15 +149,25 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json")
 
     def do_POST(self):
-        """POST /api/materie  {"nome": "Fisica"}  ->  crea la cartella pdf/Fisica."""
-        if urlparse(self.path).path != "/api/materie":
+        """POST /api/materie           {"nome": "Fisica"}                     -> crea pdf/Fisica
+        POST /api/materie/rinomina  {"vecchio": "Fisica", "nome": "Chimica"} -> rinomina la cartella
+        POST /api/pdf/rinomina      {"materia": "Fisica", "vecchio": "a.pdf", "nome": "b"} -> rinomina il file"""
+        route = urlparse(self.path).path
+        if route not in ("/api/materie", "/api/materie/rinomina", "/api/pdf/rinomina"):
             return self._send(404, b"Non trovato", "text/plain; charset=utf-8")
         try:
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(min(length, 10_000)) or b"{}")
             nome = str(data.get("nome", "")).strip()
+            vecchio = str(data.get("vecchio", "")).strip()
+            materia = str(data.get("materia", "")).strip()
         except (ValueError, AttributeError):
             return self._json(400, {"errore": "Richiesta non valida"})
+
+        if route == "/api/materie/rinomina":
+            return self._rinomina(vecchio, nome)
+        if route == "/api/pdf/rinomina":
+            return self._rinomina_pdf(materia, vecchio, nome)
 
         errore = valida_nome(nome)
         if errore:
@@ -165,6 +183,46 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self._json(500, {"errore": "Impossibile creare la cartella"})
         self._json(201, {"ok": True, "nome": nome})
+
+    def _rinomina(self, vecchio, nuovo):
+        errore = valida_nome(nuovo)
+        if errore:
+            return self._json(400, {"errore": errore})
+        sorgente = (PDF_DIR / vecchio).resolve()
+        # la materia da rinominare deve essere una cartella direttamente dentro "pdf"
+        if sorgente.parent != PDF_DIR or not sorgente.is_dir():
+            return self._json(404, {"errore": "Materia non trovata"})
+        try:
+            if any(d.name.lower() == nuovo.lower() and d.name != vecchio
+                   for d in PDF_DIR.iterdir() if d.is_dir()):
+                return self._json(409, {"errore": "Esiste gia una materia con questo nome"})
+            sorgente.rename(PDF_DIR / nuovo)
+        except OSError:
+            return self._json(500, {"errore": "Impossibile rinominare la cartella"})
+        self._json(200, {"ok": True, "nome": nuovo})
+
+    def _rinomina_pdf(self, materia, vecchio, nuovo):
+        if nuovo.lower().endswith(".pdf"):  # l'estensione viene mantenuta in automatico
+            nuovo = nuovo[:-4].strip()
+        errore = valida_nome(nuovo)
+        if errore:
+            return self._json(400, {"errore": errore})
+        cartella = (PDF_DIR / materia).resolve()
+        if cartella.parent != PDF_DIR or not cartella.is_dir():
+            return self._json(404, {"errore": "Materia non trovata"})
+        sorgente = (cartella / vecchio).resolve()
+        if (sorgente.parent != cartella or not sorgente.is_file()
+                or sorgente.suffix.lower() != ".pdf"):
+            return self._json(404, {"errore": "PDF non trovato"})
+        nuovo_file = nuovo + sorgente.suffix
+        try:
+            if any(f.name.lower() == nuovo_file.lower() and f.name != vecchio
+                   for f in cartella.iterdir() if f.is_file()):
+                return self._json(409, {"errore": "Esiste gia un file con questo nome"})
+            sorgente.rename(cartella / nuovo_file)
+        except OSError:
+            return self._json(500, {"errore": "Impossibile rinominare il file"})
+        self._json(200, {"ok": True, "nome": nuovo_file})
 
     def log_message(self, *args):
         pass  # niente log rumorosi nel terminale
