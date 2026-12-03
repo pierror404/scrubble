@@ -26,7 +26,8 @@ import unicodedata
 from pathlib import Path
 
 from ..context import Context
-from ..models import Alignment, Block, Note, Plan, Slide
+from ..models import Alignment, Block, Note, Plan, QAData, Slide
+from ..utils.domande import dividi_frasi, typst_qa
 from ..utils.text import esc_typst as esc
 from ..utils.text import fmt_time
 
@@ -58,7 +59,8 @@ def _img(prefix: str, slide: Slide) -> str:
 
 
 def _with_blocks(ctx: Context, plan: Plan, blocks: list[Block], slides: list[Slide],
-                 notes: list[Note], align: Alignment, img_prefix: str) -> list[str]:
+                 notes: list[Note], align: Alignment, img_prefix: str,
+                 qa: QAData | None = None) -> list[str]:
     cfg = ctx.cfg
     by_id = {b.id: b for b in blocks}
     sec_of = {bid: i for i, s in enumerate(plan.sections) for bid in s.block_ids}
@@ -76,7 +78,23 @@ def _with_blocks(ctx: Context, plan: Plan, blocks: list[Block], slides: list[Sli
         else:
             deferred.setdefault(sec_of.get(a.block_id, last), []).append((s, a.confidence))
 
+    # Domande e risposte: le frasi si ritrovano con "id_blocco:indice_frase" (stessa divisione del passo plan)
+    sent = {f"{b.id}:{k}": s for b in blocks for k, s in enumerate(dividi_frasi(b.final_text))}
+    first: dict[str, tuple[str, str]] = {}   # prima frase della domanda -> (domanda, risposta)
+    consumed: set[str] = set()
+    for p in (qa.pairs if qa else []):
+        if p.q and p.a and all(r in sent for r in p.q + p.a):   # se il testo è cambiato, la coppia si ignora
+            first[p.q[0]] = (" ".join(sent[r] for r in p.q), " ".join(sent[r] for r in p.a))
+            consumed.update(p.q + p.a)
+    n_qa = 0
+
     lines: list[str] = []
+
+    def flush(buf: list[str], terms: list[str]) -> None:
+        if buf:
+            lines.extend([paragraph(" ".join(buf), terms), ""])
+            buf.clear()
+
     for si, sec in enumerate(plan.sections):
         lines += [t_heading(2, sec.title), ""]
         slides_here = {align.block_to_slide.get(i) for i in sec.block_ids}
@@ -84,7 +102,18 @@ def _with_blocks(ctx: Context, plan: Plan, blocks: list[Block], slides: list[Sli
             for s in placed.get(bid, []):
                 lines += [t_image(_img(img_prefix, s), f"Slide {s.index}: {s.title}"), ""]
             b = by_id[bid]
-            lines += [f"// src: {b.id} {fmt_time(b.start)}", paragraph(b.final_text, sec.bold_terms), ""]
+            lines.append(f"// src: {b.id} {fmt_time(b.start)}")
+            buf: list[str] = []
+            for k, frase in enumerate(dividi_frasi(b.final_text)):
+                ref = f"{bid}:{k}"
+                if ref in first:
+                    flush(buf, sec.bold_terms)
+                    n_qa += 1
+                    q, a = first[ref]
+                    lines += [typst_qa(q, a, n_qa).rstrip("\n"), ""]
+                elif ref not in consumed:
+                    buf.append(frase)
+            flush(buf, sec.bold_terms)
         mine = [n for n in notes if align.note_to_slide.get(n.id) in slides_here]
         if mine:
             lines += [t_bold(esc("Appunti dello studente")), ""]
@@ -199,6 +228,7 @@ def run(ctx: Context) -> None:
     slides = ctx.load("slides.json", Slide)
     notes = ctx.load("notes.json", Note)
     align = ctx.load("alignment.json", Alignment)
+    qa = ctx.load("qa.json", QAData) if (ctx.lesson.work_dir / "qa.json").exists() else None
 
     template = Path(cfg.book_dir)
     if not (template / cfg.book_main).exists():
@@ -219,9 +249,11 @@ def run(ctx: Context) -> None:
     img_prefix = f"images/{stem}"
 
     lines = [t_heading(1, title), ""]
-    lines += (_with_blocks(ctx, plan, blocks, slides, notes, align, img_prefix) if blocks
+    lines += (_with_blocks(ctx, plan, blocks, slides, notes, align, img_prefix, qa) if blocks
               else _slides_only(slides, notes, align, img_prefix))
     content = "\n".join(lines) + "\n"
+    if any(ln.startswith("#qa(") for ln in lines):   # il file della lezione non vede functions.typ da solo
+        content = '#import "../functions.typ": qa\n\n' + content
     (lessons_dir / filename).write_text(content, encoding="utf-8")
     (book / "lezione.typ").unlink(missing_ok=True)
 
@@ -237,7 +269,9 @@ def run(ctx: Context) -> None:
     if functions.exists():
         text = functions.read_text(encoding="utf-8")
         text = set_let(text, "title", title)
-        text = set_let(text, "subject", "mock")
+        subject = getattr(cfg, "book_subject", "")
+        if subject:                                   # prima era sempre "mock"
+            text = set_let(text, "subject", subject)
         functions.write_text(text, encoding="utf-8")
 
     pdf = book / "libro.pdf"

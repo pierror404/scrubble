@@ -62,6 +62,15 @@ class Plan(BaseModel):
     sections: list[Section] = Field(default_factory=list)
 
 
+class QAPair(BaseModel):
+    q: list[str]                  # frasi della domanda, come "id_blocco:indice_frase"
+    a: list[str]                  # frasi della risposta, stesso formato
+
+
+class QAData(BaseModel):
+    pairs: list[QAPair] = Field(default_factory=list)
+
+
 class Flag(BaseModel):
     kind: str
     ref: str

@@ -3,12 +3,14 @@ decide sezioni, titoli e grassetti. Il modello non riordina nulla: i blocchi res
 from __future__ import annotations
 
 from ..context import Context
-from ..models import Alignment, Block, Plan, Section, Slide
+from ..models import Alignment, Block, Plan, QAData, QAPair, Section, Slide
+from ..utils.domande import dividi_frasi, rileva_qa
 from ..utils.clean_text import riscrittura_sospetta, togli_markdown
 from ..utils.text import numbers
 
 # Parametri locali (non servono modifiche a config.py)
 FILTRA_DIGRESSIONI = True   # False per saltare la classificazione dei blocchi
+RICONOSCI_QA = True         # False per non evidenziare domande e risposte
 MAX_REWRITES = 25           # oltre questo numero si tiene il testo ripulito con le regole
 BOLD_MAX_CHARS = 2500       # estratto di testo mandato al modello per i grassetti
 CAND_STEP = 3               # senza slide: un punto di taglio candidato ogni N blocchi
@@ -124,6 +126,24 @@ def rewrite_blocks(ctx: Context, blocks: list[Block]) -> None:
             b.rewrite_rejected = True  # si tiene il testo ripulito con regole
 
 
+def trova_qa(ctx: Context, sections: list[Section], blocks: list[Block]) -> QAData:
+    """Coppie domanda/risposta, sezione per sezione. Il modello restituisce solo indici di frasi."""
+    by_id = {b.id: b for b in blocks}
+    pairs: list[QAPair] = []
+    for k, sec in enumerate(sections, start=1):
+        rif: list[str] = []
+        frasi: list[str] = []
+        for bid in sec.block_ids:
+            for i, f in enumerate(dividi_frasi(by_id[bid].final_text)):
+                rif.append(f"{bid}:{i}")
+                frasi.append(f)
+        print(f"domande: sezione {k}/{len(sections)}", flush=True)
+        for c in rileva_qa(ctx.ad.llm, frasi):
+            pairs.append(QAPair(q=rif[c.q0:c.q1 + 1], a=rif[c.a0:c.a1 + 1]))
+    print(f"domande: {len(pairs)} coppie trovate", flush=True)
+    return QAData(pairs=pairs)
+
+
 def _groups(blocks: list[Block], slides: list[Slide], align: Alignment) -> list[tuple[str, str]]:
     """Punti candidati per iniziare una sezione: (id del primo blocco, etichetta)."""
     title = {s.index: s.title for s in slides}
@@ -200,3 +220,4 @@ def run(ctx: Context) -> None:
             sec.bold_terms = valid[: ctx.cfg.max_bold_terms]
 
     ctx.save("plan.json", Plan(sections=sections))
+    ctx.save("qa.json", trova_qa(ctx, sections, blocks) if RICONOSCI_QA else QAData())
