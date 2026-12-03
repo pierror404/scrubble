@@ -34,7 +34,7 @@
                background:var(--side); color:var(--text); font:inherit; outline:none; }
   #nuovaErr, .riga-err { color:#d9534f; font-size:13px; margin:6px 4px 0; }
 
-  nav { display:flex; flex-direction:column; gap:4px; }
+  nav { display:flex; flex-direction:column; gap:4px; position:relative; }
   #pdfNav { flex:1; }
   button.item { width:100%; text-align:left; border:none; background:none; color:inherit; font:inherit;
                 cursor:pointer; border-radius:8px; padding:10px 12px; }
@@ -42,21 +42,36 @@
   button.item.active { background:var(--accent-bg); color:var(--accent); font-weight:600; }
   button.materia { font-weight:600; padding-right:40px; }
   .riga { position:relative; }
-  .matita { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:28px; height:28px;
+  .dots { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:28px; height:28px;
             display:flex; align-items:center; justify-content:center; border:none; background:none;
             color:var(--muted); border-radius:6px; cursor:pointer; opacity:0; transition:opacity .12s; }
-  .riga:hover .matita, .matita:focus-visible { opacity:1; }
-  .matita:hover { background:rgba(128,128,128,.22); color:var(--text); }
-  @media (hover: none) { .matita { opacity:1; } }
+  .riga:hover .dots, .dots:focus-visible { opacity:1; }
+  .dots:hover, .dots.aperto { background:rgba(128,128,128,.22); color:var(--text); }
+  .dots.aperto { opacity:1; }
+  @media (hover: none) { .dots { opacity:1; } }
+
+  /* Menu a tendina dei tre puntini */
+  #tendina { position:fixed; z-index:50; min-width:176px; padding:6px; display:flex; flex-direction:column; gap:2px;
+             background:var(--side); border:1px solid var(--line); border-radius:10px;
+             box-shadow:0 8px 24px rgba(0,0,0,.25); animation:tendina-in .12s ease; }
+  @keyframes tendina-in { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+  #tendina .voce { text-align:left; border:none; background:none; color:var(--text); font:inherit;
+                   padding:9px 12px; border-radius:7px; cursor:pointer; }
+  #tendina .voce:hover { background:var(--accent-bg); color:var(--accent); }
+  #tendina .voce.pericolo { color:#d9534f; }
+  #tendina .voce.pericolo:hover { background:rgba(217,83,79,.14); color:#d9534f; }
   button.pdf { padding-right:40px; }
   .nome { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2;
           overflow:hidden; overflow-wrap:anywhere; }
   .riga-edit { padding:0 4px; }
+  /* Riordino con il trascinamento */
+  .riga.trascinata { z-index:5; background:var(--side); border-radius:8px; pointer-events:none;
+                     box-shadow:0 6px 18px rgba(0,0,0,.28); }
+  body.trascinando .riga:not(.trascinata) { transition:transform .18s ease; }   /* le altre righe si spostano fluide */
+  body.trascinando button.item:hover:not(.active) { background:none; }
+  body.trascinando .dots { opacity:0 !important; }
+  body.trascinando, body.trascinando * { cursor:grabbing !important; user-select:none; }
   .vuoto-lista { padding:8px 12px; color:var(--muted); font-size:14px; }
-
-  #share { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:8px;
-           background:var(--side); color:var(--text); font:inherit; font-weight:600; cursor:pointer; }
-  #share:hover { background:var(--accent-bg); color:var(--accent); border-color:var(--accent); }
 
   main { flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
   #area { flex:1; min-height:0; position:relative; overflow:hidden; }
@@ -140,7 +155,6 @@
 <aside id="pdfbar" hidden>
   <div class="top"><h1 id="pdfTitle"></h1></div>
   <nav id="pdfNav"></nav>
-  <button id="share">Condividi</button>
 </aside>
 
 <main>
@@ -208,9 +222,8 @@
   let rinominando = null;          // nome della materia in fase di rinomina (o null)
   let rinominandoPdf = null;       // nome del file PDF in fase di rinomina (o null)
 
-  const ICONA_MATITA = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" ' +
-    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>';
+  const ICONA_PUNTINI = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">' +
+    '<circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>';
 
   function el(tag, cls, text, onclick) {
     const e = document.createElement(tag);
@@ -240,13 +253,10 @@
         continue;
       }
       const riga = el('div', 'riga');
+      riga.dataset.nome = m.nome;
       riga.appendChild(bottoneNome('item materia' + (selezionata === m.nome ? ' active' : ''),
                                    m.nome, () => seleziona(m.nome)));
-      const matita = el('button', 'matita', null, () => apriRinomina(m.nome));
-      matita.title = 'Rinomina materia';
-      matita.setAttribute('aria-label', 'Rinomina materia');
-      matita.innerHTML = ICONA_MATITA;
-      riga.appendChild(matita);
+      riga.appendChild(bottonePuntini('Opzioni della materia', (btn) => apriTendina(btn, vociMateria(m))));
       materieNav.appendChild(riga);
     }
   }
@@ -268,13 +278,10 @@
       }
       const attivo = aperto.m === m.nome && aperto.f === f;
       const riga = el('div', 'riga');
+      riga.dataset.nome = f;
       riga.appendChild(bottoneNome('item pdf' + (attivo ? ' active' : ''),
                                    nomeSenzaEstensione(f), () => apri(m.nome, f)));
-      const matita = el('button', 'matita', null, () => apriRinominaPdf(f));
-      matita.title = 'Rinomina PDF';
-      matita.setAttribute('aria-label', 'Rinomina PDF');
-      matita.innerHTML = ICONA_MATITA;
-      riga.appendChild(matita);
+      riga.appendChild(bottonePuntini('Opzioni del PDF', (btn) => apriTendina(btn, vociPdf(m.nome, f))));
       pdfNav.appendChild(riga);
     }
   }
@@ -778,6 +785,226 @@
   scroller.addEventListener('click', () => { if (menuAperto) chiudiMenu(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuAperto) chiudiMenu(); });
 
+  // ---- Menu a tendina dei tre puntini (materie e PDF) ----
+  function bottonePuntini(titolo, onclick) {
+    const b = el('button', 'dots');
+    b.title = titolo;
+    b.setAttribute('aria-label', titolo);
+    b.setAttribute('aria-haspopup', 'menu');
+    b.innerHTML = ICONA_PUNTINI;
+    b.onclick = () => onclick(b);
+    return b;
+  }
+
+  const tendina = document.createElement('div');   // un solo menu, riposizionato sul pulsante cliccato
+  tendina.id = 'tendina';
+  tendina.setAttribute('role', 'menu');
+  tendina.hidden = true;
+  document.body.appendChild(tendina);
+  let tendinaBtn = null;
+
+  function apriTendina(btn, voci) {
+    const stessa = tendinaBtn === btn;
+    chiudiTendina();
+    if (stessa) return;                              // secondo clic sullo stesso pulsante: chiude
+    tendina.innerHTML = '';
+    for (const v of voci) {
+      const b = el('button', 'voce' + (v.pericolo ? ' pericolo' : ''), v.testo, () => { chiudiTendina(); v.azione(); });
+      b.setAttribute('role', 'menuitem');
+      tendina.appendChild(b);
+    }
+    tendina.hidden = false;
+    // sotto il pulsante, allineato al suo bordo destro; se sotto non c'e spazio si apre verso l'alto
+    const r = btn.getBoundingClientRect();
+    const w = tendina.offsetWidth, h = tendina.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    let top = r.bottom + 4;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+    tendina.style.left = left + 'px';
+    tendina.style.top = top + 'px';
+    btn.classList.add('aperto');
+    tendinaBtn = btn;
+  }
+
+  function chiudiTendina() {
+    tendina.hidden = true;
+    if (tendinaBtn) { tendinaBtn.classList.remove('aperto'); tendinaBtn = null; }
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!tendina.hidden && !tendina.contains(e.target) && !e.target.closest('.dots')) chiudiTendina();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tendina.hidden) chiudiTendina(); });
+  document.addEventListener('scroll', chiudiTendina, true);
+  window.addEventListener('resize', chiudiTendina);
+
+  function vociMateria(m) {
+    return [
+      { testo: 'Rinomina', azione: () => apriRinomina(m.nome) },
+      { testo: 'Elimina', pericolo: true, azione: () => eliminaMateria(m) },
+      { testo: 'Cambia colore', azione: () => console.log('Premuto tasto Cambia colore (' + m.nome + ')') },
+      { testo: 'Condividi', azione: () => console.log('Premuto tasto Condividi (' + m.nome + ')') }
+    ];
+  }
+
+  function vociPdf(materia, f) {
+    return [
+      { testo: 'Rinomina', azione: () => apriRinominaPdf(f) },
+      { testo: 'Elimina', pericolo: true, azione: () => eliminaPdf(materia, f) },
+      { testo: 'Condividi', azione: () => console.log('Premuto tasto Condividi (' + nomeSenzaEstensione(f) + ')') }
+    ];
+  }
+
+  async function inviaElimina(url, corpo) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                   body: JSON.stringify(corpo) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { alert(d.errore || 'Eliminazione non riuscita'); await carica(); return false; }
+      return true;
+    } catch (e) {
+      alert('Server non raggiungibile');
+      return false;
+    }
+  }
+
+  async function eliminaMateria(m) {
+    const n = m.file.length;
+    const pdf = n === 0 ? 'La cartella non contiene PDF.' : n === 1 ? 'Verra eliminato anche 1 PDF.' : 'Verranno eliminati anche ' + n + ' PDF.';
+    if (!confirm('Eliminare la materia "' + m.nome + '"?\n\nLa cartella e tutto il suo contenuto verranno cancellati dal disco. ' +
+                 pdf + '\nL\'operazione non si puo annullare.')) return;
+    if (!await inviaElimina('/api/materie/elimina', { nome: m.nome })) return;
+    if (aperto.m === m.nome) chiudiPdf();
+    if (selezionata === m.nome) selezionata = null;
+    rinominando = null;
+    rinominandoPdf = null;
+    await carica();
+  }
+
+  async function eliminaPdf(materia, f) {
+    if (!confirm('Eliminare il PDF "' + nomeSenzaEstensione(f) + '"?\n\nIl file verra cancellato dal disco e l\'operazione non si puo annullare.')) return;
+    if (!await inviaElimina('/api/pdf/elimina', { materia, nome: f })) return;
+    if (aperto.m === materia && aperto.f === f) chiudiPdf();
+    rinominandoPdf = null;
+    await carica();
+  }
+
+  // ---- Riordino con il trascinamento (materie e PDF) ----
+  // Si trascina una riga col mouse: le righe che cambierebbero posto scorrono subito su o giu per fare spazio,
+  // al rilascio la riga si assesta nel suo posto e l'ordine viene salvato.
+  function bloccaClick() {   // dopo un trascinamento il browser genera un clic: va ignorato
+    const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
+    document.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', stop, true), 80);
+  }
+
+  function abilitaTrascinamento(nav, onOrdine) {
+    let occupato = false;   // true durante l'animazione finale del rilascio
+    nav.addEventListener('pointerdown', (down) => {
+      if (occupato || down.button !== 0 || down.pointerType === 'touch') return;
+      const riga = down.target.closest('.riga');
+      if (!riga || down.target.closest('.dots')) return;
+      const y0 = down.clientY;
+      let trascina = false, tutte = [], rects = [], da = 0, indice = 0;
+      let passo = 0, centroOrig = 0, minDy = 0, maxDy = 0;
+
+      function muovi(e) {
+        if (!trascina) {
+          if (Math.abs(e.clientY - y0) < 5) return;       // sotto i 5px e ancora un clic
+          // inizio: si memorizzano le posizioni originali di tutte le righe
+          tutte = [...nav.querySelectorAll(':scope > .riga')];
+          rects = tutte.map(r => r.getBoundingClientRect());
+          da = tutte.indexOf(riga);
+          indice = da;
+          const gap = parseFloat(getComputedStyle(nav).rowGap) || 0;
+          passo = rects[da].height + gap;                 // spazio occupato dalla riga trascinata
+          centroOrig = rects[da].top + rects[da].height / 2;
+          minDy = rects[0].top - rects[da].top;           // la riga resta dentro l'elenco
+          maxDy = rects[tutte.length - 1].bottom - rects[da].bottom;
+          trascina = true;
+          riga.classList.add('trascinata');
+          document.body.classList.add('trascinando');
+        }
+        const grezzo = e.clientY - y0;
+        const dy = Math.min(maxDy, Math.max(minDy, grezzo));   // la riga visibile resta dentro l'elenco...
+        riga.style.transform = 'translateY(' + dy + 'px)';
+        // ...ma la posizione si calcola sul movimento reale, cosi si arriva anche in cima e in fondo
+        const centro = centroOrig + grezzo;
+        let a = 0;
+        tutte.forEach((r, i) => { if (i !== da && rects[i].top + rects[i].height / 2 < centro) a++; });
+        indice = a;
+        // le righe comprese tra la vecchia e la nuova posizione scorrono di un posto
+        tutte.forEach((r, i) => {
+          if (i === da) return;
+          const s = (a > da && i > da && i <= a) ? -passo
+                  : (a < da && i >= a && i < da) ? passo : 0;
+          r.style.transform = s ? 'translateY(' + s + 'px)' : '';
+        });
+      }
+
+      function scollega() {
+        document.removeEventListener('pointermove', muovi);
+        document.removeEventListener('pointerup', rilascia);
+        document.removeEventListener('pointercancel', annulla);
+      }
+      function pulisci() {
+        scollega();
+        nav.querySelectorAll(':scope > .riga').forEach(r => {
+          r.style.transform = ''; r.style.transition = ''; r.classList.remove('trascinata');
+        });
+        document.body.classList.remove('trascinando');
+      }
+      function annulla() { const era = trascina; pulisci(); if (era) bloccaClick(); }
+      function rilascia() {
+        if (!trascina) { pulisci(); return; }
+        scollega();
+        bloccaClick();
+        occupato = true;
+        const nomi = tutte.filter(r => r !== riga).map(r => r.dataset.nome);
+        nomi.splice(indice, 0, riga.dataset.nome);
+        // la riga trascinata scivola nel posto che le altre hanno lasciato libero
+        const finale = indice > da ? rects[indice].bottom - rects[da].bottom
+                     : indice < da ? rects[indice].top - rects[da].top : 0;
+        riga.style.transition = 'transform .16s ease';
+        riga.style.transform = 'translateY(' + finale + 'px)';
+        setTimeout(() => {
+          const cambiato = indice !== da;
+          pulisci();
+          occupato = false;
+          if (cambiato) onOrdine(nomi);
+        }, 170);
+      }
+
+      document.addEventListener('pointermove', muovi);
+      document.addEventListener('pointerup', rilascia);
+      document.addEventListener('pointercancel', annulla);
+    });
+  }
+
+  async function inviaOrdine(url, corpo) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                   body: JSON.stringify(corpo) });
+      if (!r.ok) throw new Error();
+    } catch (e) {
+      await carica();   // se il salvataggio fallisce si torna all'ordine presente sul disco
+    }
+  }
+
+  abilitaTrascinamento(materieNav, (nomi) => {
+    materie.sort((a, b) => nomi.indexOf(a.nome) - nomi.indexOf(b.nome));
+    render();
+    inviaOrdine('/api/materie/ordine', { ordine: nomi });
+  });
+
+  abilitaTrascinamento(pdfNav, (nomi) => {
+    const m = materie.find(x => x.nome === selezionata);
+    if (!m) return;
+    m.file.sort((a, b) => nomi.indexOf(a) - nomi.indexOf(b));
+    render();
+    inviaOrdine('/api/pdf/ordine', { materia: m.nome, ordine: nomi });
+  });
+
   // Chiude il PDF aperto: sparisce dalla vista principale (insieme al pulsante a ellisse)
   function chiudiPdf() {
     rinominando = null;
@@ -848,7 +1075,6 @@
     if (e.key === 'Enter') creaMateria();
     else if (e.key === 'Escape') chiudiNuova();
   });
-  document.getElementById('share').onclick = () => console.log('Premuto tasto di condivisione');
   bolla.onclick = () => {
     console.log('Premuto pulsante bolla +');
     if (menuAperto) chiudiMenu(); else apriMenu();

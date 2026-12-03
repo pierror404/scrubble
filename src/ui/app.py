@@ -20,6 +20,7 @@ Ogni sottocartella di "pdf" diventa una materia nella sidebar.
 Non servono librerie esterne: solo Python 3.8+.
 """
 import json
+import shutil
 import sys
 import threading
 import webbrowser
@@ -79,13 +80,86 @@ def ensure_sample_data():
     print(f"Creata la cartella di esempio: {PDF_DIR}")
 
 
+ORDINE_FILE = PDF_DIR / ".ordine.json"   # ordine scelto con il trascinamento (file nascosto dentro "pdf")
+
+
+def leggi_ordine():
+    """Legge l'ordine salvato: {"materie": [nomi], "pdf": {materia: [file]}}."""
+    vuoto = {"materie": [], "pdf": {}}
+    try:
+        dati = json.loads(ORDINE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return vuoto
+    if not isinstance(dati, dict):
+        return vuoto
+    materie, pdf = dati.get("materie"), dati.get("pdf")
+    return {
+        "materie": [n for n in materie if isinstance(n, str)] if isinstance(materie, list) else [],
+        "pdf": ({k: [n for n in v if isinstance(n, str)] for k, v in pdf.items() if isinstance(v, list)}
+                if isinstance(pdf, dict) else {}),
+    }
+
+
+def salva_ordine(dati):
+    PDF_DIR.mkdir(exist_ok=True)
+    ORDINE_FILE.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def ordina(nomi, preferito):
+    """Ordina secondo l'ordine salvato; i nomi non presenti vanno in fondo, in ordine alfabetico."""
+    pos = {n: i for i, n in enumerate(preferito)}
+    return sorted(nomi, key=lambda n: (pos.get(n, len(pos)), n.lower()))
+
+
+def ordine_rinomina_materia(vecchio, nuovo):
+    try:
+        dati = leggi_ordine()
+        dati["materie"] = [nuovo if n == vecchio else n for n in dati["materie"]]
+        if vecchio in dati["pdf"]:
+            dati["pdf"][nuovo] = dati["pdf"].pop(vecchio)
+        salva_ordine(dati)
+    except OSError:
+        pass
+
+
+def ordine_rinomina_pdf(materia, vecchio, nuovo):
+    try:
+        dati = leggi_ordine()
+        if materia in dati["pdf"]:
+            dati["pdf"][materia] = [nuovo if n == vecchio else n for n in dati["pdf"][materia]]
+            salva_ordine(dati)
+    except OSError:
+        pass
+
+
+def ordine_elimina_materia(nome):
+    try:
+        dati = leggi_ordine()
+        dati["materie"] = [n for n in dati["materie"] if n != nome]
+        dati["pdf"].pop(nome, None)
+        salva_ordine(dati)
+    except OSError:
+        pass
+
+
+def ordine_elimina_pdf(materia, nome):
+    try:
+        dati = leggi_ordine()
+        if materia in dati["pdf"]:
+            dati["pdf"][materia] = [n for n in dati["pdf"][materia] if n != nome]
+            salva_ordine(dati)
+    except OSError:
+        pass
+
+
 def scan():
-    """Elenca le materie (sottocartelle) e i PDF che contengono."""
+    """Elenca le materie (sottocartelle) e i PDF che contengono, nell'ordine scelto dall'utente."""
+    ordine = leggi_ordine()
+    nomi = [p.name for p in PDF_DIR.iterdir() if p.is_dir() and not p.name.startswith(".")]
     materie = []
-    dirs = [p for p in PDF_DIR.iterdir() if p.is_dir() and not p.name.startswith(".")]
-    for d in sorted(dirs, key=lambda p: p.name.lower()):
-        files = [f.name for f in d.iterdir() if f.is_file() and f.suffix.lower() == ".pdf"]
-        materie.append({"nome": d.name, "file": sorted(files, key=str.lower)})
+    for nome in ordina(nomi, ordine["materie"]):
+        files = [f.name for f in (PDF_DIR / nome).iterdir() if f.is_file() and f.suffix.lower() == ".pdf"]
+        materie.append({"nome": nome, "file": ordina(files, ordine["pdf"].get(nome, []))})
     return materie
 
 
@@ -153,7 +227,9 @@ class Handler(BaseHTTPRequestHandler):
         POST /api/materie/rinomina  {"vecchio": "Fisica", "nome": "Chimica"} -> rinomina la cartella
         POST /api/pdf/rinomina      {"materia": "Fisica", "vecchio": "a.pdf", "nome": "b"} -> rinomina il file"""
         route = urlparse(self.path).path
-        if route not in ("/api/materie", "/api/materie/rinomina", "/api/pdf/rinomina"):
+        if route not in ("/api/materie", "/api/materie/rinomina", "/api/pdf/rinomina",
+                         "/api/materie/ordine", "/api/pdf/ordine",
+                         "/api/materie/elimina", "/api/pdf/elimina"):
             return self._send(404, b"Non trovato", "text/plain; charset=utf-8")
         try:
             length = int(self.headers.get("Content-Length", 0))
@@ -161,6 +237,7 @@ class Handler(BaseHTTPRequestHandler):
             nome = str(data.get("nome", "")).strip()
             vecchio = str(data.get("vecchio", "")).strip()
             materia = str(data.get("materia", "")).strip()
+            ordine = data.get("ordine")
         except (ValueError, AttributeError):
             return self._json(400, {"errore": "Richiesta non valida"})
 
@@ -168,6 +245,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._rinomina(vecchio, nome)
         if route == "/api/pdf/rinomina":
             return self._rinomina_pdf(materia, vecchio, nome)
+        if route == "/api/materie/ordine":
+            return self._ordine_materie(ordine)
+        if route == "/api/pdf/ordine":
+            return self._ordine_pdf(materia, ordine)
+        if route == "/api/materie/elimina":
+            return self._elimina_materia(nome)
+        if route == "/api/pdf/elimina":
+            return self._elimina_pdf(materia, nome)
 
         errore = valida_nome(nome)
         if errore:
@@ -197,6 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                    for d in PDF_DIR.iterdir() if d.is_dir()):
                 return self._json(409, {"errore": "Esiste gia una materia con questo nome"})
             sorgente.rename(PDF_DIR / nuovo)
+            ordine_rinomina_materia(vecchio, nuovo)
         except OSError:
             return self._json(500, {"errore": "Impossibile rinominare la cartella"})
         self._json(200, {"ok": True, "nome": nuovo})
@@ -220,9 +306,67 @@ class Handler(BaseHTTPRequestHandler):
                    for f in cartella.iterdir() if f.is_file()):
                 return self._json(409, {"errore": "Esiste gia un file con questo nome"})
             sorgente.rename(cartella / nuovo_file)
+            ordine_rinomina_pdf(materia, vecchio, nuovo_file)
         except OSError:
             return self._json(500, {"errore": "Impossibile rinominare il file"})
         self._json(200, {"ok": True, "nome": nuovo_file})
+
+    def _ordine_materie(self, ordine):
+        """POST /api/materie/ordine  {"ordine": ["Storia", "Italiano", ...]}"""
+        if not isinstance(ordine, list):
+            return self._json(400, {"errore": "Richiesta non valida"})
+        try:
+            esistenti = {d.name for d in PDF_DIR.iterdir() if d.is_dir()}
+            dati = leggi_ordine()
+            dati["materie"] = [n for n in ordine if isinstance(n, str) and n in esistenti]
+            salva_ordine(dati)
+        except OSError:
+            return self._json(500, {"errore": "Impossibile salvare l'ordine"})
+        self._json(200, {"ok": True})
+
+    def _ordine_pdf(self, materia, ordine):
+        """POST /api/pdf/ordine  {"materia": "Storia", "ordine": ["b.pdf", "a.pdf"]}"""
+        cartella = (PDF_DIR / materia).resolve()
+        if not isinstance(ordine, list):
+            return self._json(400, {"errore": "Richiesta non valida"})
+        if cartella.parent != PDF_DIR or not cartella.is_dir():
+            return self._json(404, {"errore": "Materia non trovata"})
+        try:
+            esistenti = {f.name for f in cartella.iterdir() if f.is_file()}
+            dati = leggi_ordine()
+            dati["pdf"][materia] = [n for n in ordine if isinstance(n, str) and n in esistenti]
+            salva_ordine(dati)
+        except OSError:
+            return self._json(500, {"errore": "Impossibile salvare l'ordine"})
+        self._json(200, {"ok": True})
+
+    def _elimina_materia(self, nome):
+        """POST /api/materie/elimina  {"nome": "Fisica"}  ->  cancella la cartella pdf/Fisica e tutto il suo contenuto."""
+        cartella = (PDF_DIR / nome).resolve()
+        # deve essere una cartella direttamente dentro "pdf" (niente percorsi strani o collegamenti simbolici)
+        if not nome or cartella.parent != PDF_DIR or not cartella.is_dir():
+            return self._json(404, {"errore": "Materia non trovata"})
+        try:
+            shutil.rmtree(cartella)
+        except OSError:
+            return self._json(500, {"errore": "Impossibile eliminare la cartella"})
+        ordine_elimina_materia(nome)
+        self._json(200, {"ok": True})
+
+    def _elimina_pdf(self, materia, nome):
+        """POST /api/pdf/elimina  {"materia": "Fisica", "nome": "dispensa.pdf"}  ->  cancella solo quel file."""
+        cartella = (PDF_DIR / materia).resolve()
+        if cartella.parent != PDF_DIR or not cartella.is_dir():
+            return self._json(404, {"errore": "Materia non trovata"})
+        file = (cartella / nome).resolve()
+        if file.parent != cartella or not file.is_file() or file.suffix.lower() != ".pdf":
+            return self._json(404, {"errore": "PDF non trovato"})
+        try:
+            file.unlink()
+        except OSError:
+            return self._json(500, {"errore": "Impossibile eliminare il file"})
+        ordine_elimina_pdf(materia, nome)
+        self._json(200, {"ok": True})
 
     def log_message(self, *args):
         pass  # niente log rumorosi nel terminale
