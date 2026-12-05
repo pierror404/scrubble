@@ -1,12 +1,7 @@
-#!/usr/bin/env python3
 """
 Lettore PDF per materie, in locale.
 
-Uso:   python3 app.py          (poi si apre da solo il browser)
-       python3 app.py 9000     (per usare un'altra porta)
-
-File necessari (nella stessa cartella):
-    app.py, index.html, pdf.min.mjs, pdf.worker.min.mjs
+Uso:   python3 app.py
 
 Struttura delle cartelle (accanto a questo file):
     pdf/
@@ -17,7 +12,6 @@ Struttura delle cartelle (accanto a questo file):
         riassunto.pdf
 
 Ogni sottocartella di "pdf" diventa una materia nella sidebar.
-Non servono librerie esterne: solo Python 3.8+.
 """
 import json
 import shutil
@@ -34,8 +28,28 @@ HOST = "127.0.0.1"
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 
 INDEX_FILE = BASE / "index.html"
-# Libreria PDF.js (stessa cartella di app.py): serve per disegnare le pagine dei PDF
-LIBRERIE = {"/pdf.min.mjs", "/pdf.worker.min.mjs"}
+# File statici serviti in automatico: basta mettere un file con una di queste estensioni nella cartella
+# di app.py (o in una sua sottocartella) e il browser lo trova, senza registrarlo da nessuna parte.
+TIPI_STATICI = {
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+}
+
+
+def file_statico(path):
+    """Il file .js/.mjs/.css richiesto, se sta dentro la cartella di app.py; altrimenti None."""
+    try:
+        file = (BASE / unquote(path).lstrip("/")).resolve()
+    except (OSError, ValueError):
+        return None
+    # solo dentro BASE (niente "..", niente collegamenti simbolici verso l'esterno)
+    if BASE not in file.parents or not file.is_file():
+        return None
+    # esclusa la cartella dei PDF e tutto cio che e nascosto (nomi che iniziano con un punto)
+    if PDF_DIR in file.parents or any(parte.startswith(".") for parte in file.relative_to(BASE).parts):
+        return None
+    return file
 
 
 def make_sample_pdf(title: str, pages: int = 4) -> bytes:
@@ -201,11 +215,11 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(scan()).encode("utf-8")
             return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
 
-        if path in LIBRERIE:
-            file = BASE / path.lstrip("/")
-            if file.is_file():
-                return self._send(200, file.read_bytes(), "text/javascript; charset=utf-8",
-                                  {"Cache-Control": "max-age=86400"})
+        tipo = TIPI_STATICI.get(Path(path).suffix.lower())
+        if tipo:
+            file = file_statico(path)
+            if file:
+                return self._send(200, file.read_bytes(), tipo, {"Cache-Control": "max-age=86400"})
 
         if path.startswith("/pdf/"):
             parts = unquote(path[len("/pdf/"):]).split("/")
