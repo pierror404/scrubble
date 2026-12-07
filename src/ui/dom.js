@@ -96,7 +96,7 @@ export function abilitaTrascinamento(nav, onOrdine) {
     if (occupato || down.button !== 0 || down.pointerType === 'touch')
       return;
     const riga = down.target.closest('.riga');
-    if (!riga || down.target.closest('.dots'))
+    if (!riga || riga.classList.contains('bozza') || down.target.closest('.dots'))
       return;
     const y0 = down.clientY;
     let trascina = false, tutte = [], rects = [], da = 0, indice = 0;
@@ -107,7 +107,7 @@ export function abilitaTrascinamento(nav, onOrdine) {
         if (Math.abs(e.clientY - y0) < 5)
           return; // sotto i 5px e ancora un clic
         // inizio: si memorizzano le posizioni originali di tutte le righe
-        tutte = [...nav.querySelectorAll(':scope > .riga') ];
+        tutte = [...nav.querySelectorAll(':scope > .riga:not(.bozza)') ];
         rects = tutte.map(r => r.getBoundingClientRect());
         da = tutte.indexOf(riga);
         indice = da;

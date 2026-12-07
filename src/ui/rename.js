@@ -91,6 +91,12 @@ async function confermaRinomina(tipo, dati, input, err) {
         state.selezionata = nuovo;
       if (state.aperto.m === dati.nome)
         state.aperto.m = nuovo;
+      if (state.bozza) { // anche la scheda della bozza segue il nuovo nome
+        if (state.bozza.materia === dati.nome)
+          state.bozza.materia = nuovo;
+        if (state.bozza.materiaSalvata === dati.nome)
+          state.bozza.materiaSalvata = nuovo;
+      }
       state.rinominando = null;
     }
     await carica();

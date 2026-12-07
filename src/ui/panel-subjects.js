@@ -1,4 +1,5 @@
 import {carica, inviaElimina, inviaOrdine} from './api.js';
+import {conUscitaBozza} from './bozza.js';
 import {abilitaTrascinamento, apriTendina, bottoneNome, bottonePuntini, el} from './dom.js';
 import {apriRinomina, rigaRinomina} from './rename.js';
 import {deseleziona, emit, onStateChange, seleziona, state} from './state.js';
@@ -70,8 +71,10 @@ async function creaMateria() {
 
 async function eliminaMateria(m) {
   const n = m.file.length;
+  const nb = (m.bozze || []).length;
+  const bozze = nb === 0 ? '' : nb === 1 ? ' Verrà eliminata anche 1 bozza.' : ' Verranno eliminate anche ' + nb + ' bozze.';
   const pdf = n === 0 ? 'La cartella non contiene PDF.' : n === 1 ? 'Verra eliminato anche 1 PDF.' : 'Verranno eliminati anche ' + n + ' PDF.';
-  if (!confirm('Eliminare la materia "' + m.nome + '"?\n\nLa cartella e tutto il suo contenuto verranno cancellati dal disco. ' + pdf + '\nL\'operazione non si puo annullare.'))
+  if (!confirm('Eliminare la materia "' + m.nome + '"?\n\nLa cartella e tutto il suo contenuto verranno cancellati dal disco. ' + pdf + bozze + '\nL\'operazione non si puo annullare.'))
     return;
   if (!await inviaElimina('/api/materie/elimina', { nome : m.nome }))
     return;
@@ -103,7 +106,7 @@ nuovaNome.addEventListener('keydown', (e) => {
 // Click su uno spazio vuoto della barra delle materie: deseleziona la materia
 materieAside.addEventListener('click', (e) => {
   if (!e.target.closest('button, input'))
-    deseleziona();
+    conUscitaBozza(deseleziona); // con una bozza aperta: la salva e torna la bolla +
 });
 
 onStateChange('render', renderMaterie);

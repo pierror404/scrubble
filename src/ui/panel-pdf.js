@@ -1,6 +1,7 @@
 import { state, onStateChange, emit } from './state.js';
 import { carica, inviaElimina, inviaOrdine } from './api.js';
 import { el, bottoneNome, bottonePuntini, apriTendina, abilitaTrascinamento } from './dom.js';
+import { apriBozza, conUscitaBozza, eliminaBozza } from './bozza.js';
 import { apriRinomina, rigaRinomina, nomeSenzaEstensione } from './rename.js';
 import { mostraPdf, nascondiPdf } from './viewer.js';
 
@@ -17,7 +18,8 @@ export function renderPdfBar() {
     return;
   pdfTitle.textContent = m.nome;
   pdfNav.innerHTML = '';
-  if (!m.file.length) {
+  const bozze = m.bozze || [];
+  if (!m.file.length && !bozze.length) {
     pdfNav.appendChild(el('div', 'vuoto-lista', 'Nessun PDF in questa materia'));
     return;
   }
@@ -33,18 +35,31 @@ export function renderPdfBar() {
     riga.appendChild(bottonePuntini('Opzioni del PDF', (btn) => apriTendina(btn, vociPdf(m.nome, f))));
     pdfNav.appendChild(riga);
   }
+  // le bozze stanno in fondo alla lista, con il testo piu grigio; non si trascinano
+  for (const b of bozze) {
+    const attiva = state.bozza && state.bozza.id === b.id;
+    const riga = el('div', 'riga bozza');
+    riga.dataset.nome = b.id;
+    riga.appendChild(bottoneNome('item pdf bozza' + (attiva ? ' active' : ''), b.nome || 'Bozza senza nome', () => apriBozza(m.nome, b)));
+    riga.appendChild(bottonePuntini('Opzioni della bozza', (btn) => apriTendina(btn, vociBozza(m.nome, b))));
+    pdfNav.appendChild(riga);
+  }
 }
+
+function vociBozza(materia, b) { return [ { testo : 'Elimina bozza', pericolo : true, azione : () => eliminaBozza(materia, b) } ]; }
 
 function vociPdf(materia, f) { return [ { testo : 'Rinomina', azione : () => apriRinomina('pdf', f) }, { testo : 'Elimina', pericolo : true, azione : () => eliminaPdf(materia, f) }, { testo : 'Condividi', azione : () => console.log('Premuto tasto Condividi (' + nomeSenzaEstensione(f) + ')') } ]; }
 
 // ---- Apertura, chiusura ed eliminazione ----
 
 function apri(m, f) {
-  state.aperto = { m, f };
-  state.rinominando = null;
-  state.rinominandoPdf = null;
-  mostraPdf('/pdf/' + encodeURIComponent(m) + '/' + encodeURIComponent(f));
-  emit('render');
+  conUscitaBozza(() => { // se e aperta la scheda di una bozza, prima viene salvata (o eliminata)
+    state.aperto = { m, f };
+    state.rinominando = null;
+    state.rinominandoPdf = null;
+    mostraPdf('/pdf/' + encodeURIComponent(m) + '/' + encodeURIComponent(f));
+    emit('render');
+  });
 }
 
 // Chiude il PDF aperto: sparisce dalla vista principale (insieme al pulsante a ellisse)
@@ -79,7 +94,10 @@ abilitaTrascinamento(pdfNav, (nomi) => {
 // Click su uno spazio vuoto della barra dei PDF: chiude il PDF aperto
 pdfbar.addEventListener('click', (e) => {
   if (!e.target.closest('button, input'))
-    chiudiPdf();
+    conUscitaBozza(chiudiPdf); // con una bozza aperta: la salva e torna la bolla +
 });
+
+// Pulsante "Chiudi PDF" nella barra sopra il PDF: stessa azione del clic su uno spazio vuoto della barra dei PDF
+document.getElementById('chiudiPdfBtn').onclick = chiudiPdf;
 
 onStateChange('render', renderPdfBar);

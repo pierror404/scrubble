@@ -1,3 +1,5 @@
+import { emit } from './state.js';
+
 const scroller = document.getElementById('scroller');
 const pagine = document.getElementById('pagine');
 const contenuto = document.getElementById('contenuto');
@@ -44,7 +46,8 @@ export function nascondiPdf() {
   }
   pagine.innerHTML = '';
   scroller.hidden = true;
-  bolla.hidden = true;
+  bollaPronta = false;
+  impostaBollaCentrata(true); // senza PDF la bolla torna al centro dell'area
   barra.hidden = true;
   chiudiRicerca();
   chiudiMenu();
@@ -73,6 +76,7 @@ export async function mostraPdf(url) {
     pagTot.textContent = '/ ' + doc.numPages;
     pagInput.value = '1';
     aggiornaZoom();
+    impostaBollaCentrata(false); // con un PDF la bolla scende in basso
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       if (token !== tokenPdf)
@@ -80,12 +84,14 @@ export async function mostraPdf(url) {
       const vp = page.getViewport({ scale : 1 });
       creaPagina(n, vp.width, vp.height);
     }
-    bolla.hidden = false; // il pulsante compare solo a pagine create, cosi l'altezza e definitiva
+    bollaPronta = true; // a pagine create l'altezza e definitiva e la bolla puo sollevarsi a fine PDF
     aggiornaBolla();
   } catch (e) {
     if (token !== tokenPdf)
       return;
     scroller.hidden = true;
+    bollaPronta = false;
+    impostaBollaCentrata(true);
     msg.style.display = 'flex';
     msg.textContent = pdfjs ? 'Impossibile aprire questo PDF' : 'Libreria PDF.js non trovata: metti pdf.min.mjs e pdf.worker.min.mjs accanto ad app.py';
   }
@@ -421,22 +427,21 @@ const icona = (corpo) => '<svg viewBox="0 0 24 24" width="24" height="24" fill="
                          'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + corpo + '</svg>';
 const OPZIONI = [
   {
-    nome : 'Documenti',
-    icona : icona('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
-                  '<polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>')
+    nome : 'Modifica testo',
+    icona : icona('<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>')
   },
   {
-    nome : 'Note vocali',
-    icona : icona('<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>' +
-                  '<path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>')
+    nome : 'Aggiungi/Rimuovi foto',
+    icona : icona('<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/>' +
+                  '<polyline points="21 15 16 10 5 21"/>')
   },
   {
-    nome : 'Foto',
-    icona : icona('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>' +
-                  '<circle cx="12" cy="13" r="4"/>')
+    nome : 'Aggiungi materiale',
+    icona : icona('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>' +
+                  '<line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>')
   },
   {
-    nome : 'Altri',
+    nome : 'Altro',
     icona : icona('<circle cx="5" cy="12" r="1.6" fill="currentColor"/>' +
                   '<circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>')
   }
@@ -467,9 +472,22 @@ OPZIONI.forEach((o, i) => {
 // alla stessa velocita dello scorrimento, fino a mostrarsi per intero sopra lo spazio vuoto dopo il PDF.
 const ALZA_MAX = 71; // 55px (meta nascosta) + 16px di margine dal bordo inferiore
 
+let bollaPronta = false; // true solo quando le pagine del PDF sono state create
+
+// Senza PDF la bolla sta al centro dell'area; con un PDF scende in basso (meta visibile) e si comporta come descritto sotto
+function impostaBollaCentrata(centrata) {
+  if (bolla.classList.contains('centrata') === centrata)
+    return;
+  bolla.classList.add('muove'); // il "+" si sposta con una transizione solo durante il cambio di posizione
+  setTimeout(() => bolla.classList.remove('muove'), 500);
+  bolla.classList.toggle('centrata', centrata);
+  radiale.classList.toggle('centrata', centrata);
+  bolla.setAttribute('aria-label', centrata ? 'Aggiungi' : 'Modifica'); // "bolla +" senza PDF, "bolla modifica" con un PDF
+}
+
 function aggiornaBolla() {
   const resto = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
-  const alza = Math.max(0, Math.min(ALZA_MAX, ALZA_MAX - resto));
+  const alza = bollaPronta ? Math.max(0, Math.min(ALZA_MAX, ALZA_MAX - resto)) : 0;
   area.style.setProperty('--alza', alza + 'px'); // lo ereditano la bolla e il menu radiale
 }
 
@@ -500,13 +518,19 @@ document.addEventListener('keydown', (e) => {
     chiudiMenu();
 });
 
-scroller.addEventListener('click', () => {
-  if (menuAperto)
+// un clic nell'area (sul PDF o sullo sfondo) chiude il menu, tranne i clic sulla bolla e sui suoi pulsanti
+area.addEventListener('click', (e) => {
+  if (menuAperto && !e.target.closest('#bolla, #radiale'))
     chiudiMenu();
 });
 
 bolla.onclick = () => {
-  console.log('Premuto pulsante bolla +');
+  if (bolla.classList.contains('centrata')) {
+    console.log('Premuto pulsante bolla +'); // senza PDF aperto: nessuna opzione, si scelgono dei file
+    emit('bolla-piu'); // bozza.js apre la scelta dei file e poi la scheda del riassunto
+    return;
+  }
+  console.log('Premuto pulsante bolla modifica');
   if (menuAperto)
     chiudiMenu();
   else

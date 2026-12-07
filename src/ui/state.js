@@ -3,7 +3,8 @@ export const state = {
   selezionata : null,
   aperto : {m : null, f : null},
   rinominando : null,
-  rinominandoPdf : null
+  rinominandoPdf : null,
+  bozza : null // scheda "nuovo riassunto" aperta (null = nessuna): vedi bozza.js
 };
 
 export function seleziona(nome) {

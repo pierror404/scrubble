@@ -20,7 +20,9 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
+
+import bozze
 
 BASE = Path(__file__).parent.resolve()
 PDF_DIR = BASE / "pdf"
@@ -173,7 +175,8 @@ def scan():
     materie = []
     for nome in ordina(nomi, ordine["materie"]):
         files = [f.name for f in (PDF_DIR / nome).iterdir() if f.is_file() and f.suffix.lower() == ".pdf"]
-        materie.append({"nome": nome, "file": ordina(files, ordine["pdf"].get(nome, []))})
+        materie.append({"nome": nome, "file": ordina(files, ordine["pdf"].get(nome, [])),
+                        "bozze": bozze.elenca(PDF_DIR / nome)})
     return materie
 
 
@@ -240,14 +243,18 @@ class Handler(BaseHTTPRequestHandler):
         """POST /api/materie           {"nome": "Fisica"}                     -> crea pdf/Fisica
         POST /api/materie/rinomina  {"vecchio": "Fisica", "nome": "Chimica"} -> rinomina la cartella
         POST /api/pdf/rinomina      {"materia": "Fisica", "vecchio": "a.pdf", "nome": "b"} -> rinomina il file"""
-        route = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        route = parsed.path
         if route not in ("/api/materie", "/api/materie/rinomina", "/api/pdf/rinomina",
                          "/api/materie/ordine", "/api/pdf/ordine",
-                         "/api/materie/elimina", "/api/pdf/elimina"):
+                         "/api/materie/elimina", "/api/pdf/elimina",
+                         "/api/bozze/salva", "/api/bozze/elimina", "/api/bozze/file"):
             return self._send(404, b"Non trovato", "text/plain; charset=utf-8")
+        if route == "/api/bozze/file":                 # file grezzo (non JSON): si legge a blocchi
+            return self._bozza_file(parse_qs(parsed.query))
         try:
             length = int(self.headers.get("Content-Length", 0))
-            data = json.loads(self.rfile.read(min(length, 10_000)) or b"{}")
+            data = json.loads(self.rfile.read(min(length, 1_000_000)) or b"{}")
             nome = str(data.get("nome", "")).strip()
             vecchio = str(data.get("vecchio", "")).strip()
             materia = str(data.get("materia", "")).strip()
@@ -267,6 +274,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._elimina_materia(nome)
         if route == "/api/pdf/elimina":
             return self._elimina_pdf(materia, nome)
+        if route == "/api/bozze/salva":
+            return self._bozza_salva(data)
+        if route == "/api/bozze/elimina":
+            return self._bozza_elimina(materia, str(data.get("id", "")))
 
         errore = valida_nome(nome)
         if errore:
@@ -381,6 +392,41 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"errore": "Impossibile eliminare il file"})
         ordine_elimina_pdf(materia, nome)
         self._json(200, {"ok": True})
+
+    def _bozza_salva(self, dati):
+        """POST /api/bozze/salva  {id, materiaPrecedente, materia, nome, opzioni, files:[{nome, chiave, dimensione, tipo}]}"""
+        try:
+            return self._json(200, bozze.salva(PDF_DIR, dati))
+        except bozze.ErroreBozza as e:
+            return self._json(e.codice, {"errore": e.messaggio})
+        except OSError:
+            return self._json(500, {"errore": "Impossibile salvare la bozza"})
+
+    def _bozza_elimina(self, materia, id_):
+        """POST /api/bozze/elimina  {materia, id}"""
+        try:
+            bozze.elimina(PDF_DIR, materia, id_)
+            return self._json(200, {"ok": True})
+        except bozze.ErroreBozza as e:
+            return self._json(e.codice, {"errore": e.messaggio})
+        except OSError:
+            return self._json(500, {"errore": "Impossibile eliminare la bozza"})
+
+    def _bozza_file(self, query):
+        """POST /api/bozze/file?materia=..&id=..&chiave=..  (corpo = contenuto del file)"""
+        valore = lambda chiave: (query.get(chiave) or [""])[0]
+        try:
+            if self.headers.get("Content-Length") is None:
+                raise bozze.ErroreBozza(411, "Lunghezza del file mancante")
+            lunghezza = int(self.headers["Content-Length"])
+            bozze.scrivi_file(PDF_DIR, valore("materia"), valore("id"), valore("chiave"), self.rfile, lunghezza)
+            return self._json(200, {"ok": True})
+        except bozze.ErroreBozza as e:
+            return self._json(e.codice, {"errore": e.messaggio})
+        except ValueError:
+            return self._json(400, {"errore": "Richiesta non valida"})
+        except OSError:
+            return self._json(500, {"errore": "Impossibile salvare il file"})
 
     def log_message(self, *args):
         pass  # niente log rumorosi nel terminale

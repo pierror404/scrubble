@@ -332,6 +332,22 @@ main {
   gap: 8px 16px;
   padding: 8px 12px;
 }
+/* Prima riga della barra: zoom e pagina a sinistra, "Cerca" esattamente al centro, "Chiudi PDF" a destra */
+.barra-principale {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+.barra-sx {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+.barra-dx {
+  display: flex;
+  justify-content: flex-end;
+}
 #ricerca {
   border-top: 1px solid var(--line);
 }
@@ -476,9 +492,12 @@ main {
 }
 #msg {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: calc(50% + 80px); /* sotto la bolla, che senza PDF sta al centro */
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   color: var(--muted);
   text-align: center;
@@ -502,7 +521,8 @@ main {
   box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.25);
   transition:
     transform 0.18s ease,
-    box-shadow 0.18s ease;
+    box-shadow 0.18s ease,
+    bottom 0.45s ease;
 }
 .bolla:hover {
   transform: translate(-50%, calc(50% - 12px));
@@ -518,7 +538,10 @@ main {
   top: calc(min(110px, 55px + var(--alza, 0px)) / 2);
   transform: translate(-50%, -50%) translateY(var(--hov, 0px))
     rotate(var(--rot, 0deg));
-  transition: transform 0.18s ease;
+  transition:
+    transform 0.18s ease,
+    opacity 0.15s ease;
+  opacity: 0;
   background: var(--bolla-fg);
   border-radius: 4px;
 }
@@ -538,4 +561,250 @@ main {
 .bolla::after {
   width: 8px;
   height: 36px;
+}
+
+/* Bolla senza PDF: al centro dell'area (sia in verticale sia in orizzontale), tutta visibile.
+   Con un PDF aperto la classe "centrata" viene tolta e la bolla scende in basso come prima. */
+.radiale {
+  transition: bottom 0.45s ease;
+}
+.bolla.centrata,
+.radiale.centrata {
+  bottom: 50%;
+  translate: 0 0;
+}
+.bolla.centrata::before,
+.bolla.centrata::after {
+  top: 55px; /* il "+" sta al centro dell'ellisse, che e tutta visibile */
+}
+.bolla.centrata:hover {
+  --hov: 0px;
+}
+.bolla.muove::before,
+.bolla.muove::after {
+  transition:
+    transform 0.18s ease,
+    opacity 0.15s ease,
+    top 0.45s ease;
+}
+
+/* Simboli dentro la bolla:
+   - "bolla +" (senza PDF): il "+" fatto con le due barre
+   - "bolla modifica" (con un PDF): la matita; a menu aperto diventa una "x" (le due barre ruotate) */
+.bolla.centrata::before,
+.bolla.centrata::after,
+.bolla.aperta::before,
+.bolla.aperta::after {
+  opacity: 1;
+}
+.icona-modifica {
+  position: absolute;
+  left: 50%;
+  top: calc(min(110px, 55px + var(--alza, 0px)) / 2); /* al centro della parte visibile, come il "+" */
+  width: 38px;
+  height: 38px;
+  color: var(--bolla-fg);
+  pointer-events: none;
+  transform: translate(-50%, -50%) translateY(var(--hov, 0px));
+  transition:
+    transform 0.18s ease,
+    opacity 0.15s ease;
+}
+.bolla.centrata .icona-modifica {
+  top: 55px;
+}
+.bolla.centrata .icona-modifica,
+.bolla.aperta .icona-modifica {
+  opacity: 0;
+}
+.bolla.muove .icona-modifica {
+  transition:
+    transform 0.18s ease,
+    opacity 0.15s ease,
+    top 0.45s ease;
+}
+
+/* Bozze nella lista dei PDF: testo piu grigio dei PDF veri */
+button.item.bozza,
+button.item.bozza.active {
+  color: var(--muted);
+}
+
+/* Scheda "nuovo riassunto": occupa l'area dei PDF e al suo posto sparisce la bolla */
+#bozza {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow-y: auto;
+  background: var(--bg);
+}
+#bozza.salvando {
+  opacity: 0.6;
+  pointer-events: none;
+}
+#area.con-scheda .bolla,
+#area.con-scheda .radiale {
+  display: none;
+}
+.scheda {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.campo label,
+.campo-titolo {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#bozzaNome,
+#bozzaMateria {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--side);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+#bozzaMateria {
+  max-width: 360px;
+}
+#bozzaNome:focus,
+#bozzaMateria:focus {
+  border-color: var(--accent);
+}
+.carte {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.carta {
+  width: 148px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.carta-anteprima {
+  height: 84px;
+  border-radius: 8px;
+  background: var(--accent-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.carta-anteprima img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.carta-estensione {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.carta-nome {
+  font-size: 14px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.carta-info {
+  font-size: 12px;
+  color: var(--muted);
+}
+.carta.mancante {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.azioni {
+  display: flex;
+  gap: 12px;
+}
+.azioni .tb {
+  height: 40px;
+  padding: 0 22px;
+  font-weight: 600;
+}
+.tb.tb-pericolo {
+  color: #d9534f;
+  border-color: #d9534f;
+}
+.tb.tb-pericolo:hover:not(:disabled) {
+  background: rgba(217, 83, 79, 0.14);
+  color: #d9534f;
+  border-color: #d9534f;
+}
+.tb.tb-primario {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bolla-fg);
+}
+.tb.tb-primario:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--bolla-fg);
+  filter: brightness(1.1);
+}
+
+/* Finestra di dialogo con pulsanti a scelta */
+.dialogo-sfondo {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+.dialogo {
+  width: min(440px, calc(100vw - 32px));
+  padding: 22px 22px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--side);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+}
+.dialogo-titolo {
+  margin: 0;
+  font-size: 18px;
+}
+.dialogo-testo {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.dialogo-azioni {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+.dialogo .tb {
+  height: 38px;
+  padding: 0 16px;
 }

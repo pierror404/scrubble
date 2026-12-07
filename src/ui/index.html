@@ -24,19 +24,24 @@
 
 <main>
   <div id="barra" hidden>
-    <div class="barra-riga">
-      <div class="gruppo">
-        <button class="tb tb-zoom" id="zoomMeno" title="Riduci zoom" aria-label="Riduci zoom">&minus;</button>
-        <span id="zoomLabel">100%</span>
-        <button class="tb tb-zoom" id="zoomPiu" title="Aumenta zoom" aria-label="Aumenta zoom">+</button>
+    <div class="barra-riga barra-principale">
+      <div class="barra-sx">
+        <div class="gruppo">
+          <button class="tb tb-zoom" id="zoomMeno" title="Riduci zoom" aria-label="Riduci zoom">&minus;</button>
+          <span id="zoomLabel">100%</span>
+          <button class="tb tb-zoom" id="zoomPiu" title="Aumenta zoom" aria-label="Aumenta zoom">+</button>
+        </div>
+        <div class="gruppo">
+          <span class="etichetta">Pagina</span>
+          <input id="pagInput" type="text" inputmode="numeric" autocomplete="off"
+                 aria-label="Vai alla pagina" title="Scrivi il numero di pagina e premi Invio">
+          <span id="pagTot">/ 1</span>
+        </div>
       </div>
-      <div class="gruppo">
-        <span class="etichetta">Pagina</span>
-        <input id="pagInput" type="text" inputmode="numeric" autocomplete="off"
-               aria-label="Vai alla pagina" title="Scrivi il numero di pagina e premi Invio">
-        <span id="pagTot">/ 1</span>
+      <button class="tb" id="cercaBtn">Cerca</button>
+      <div class="barra-dx">
+        <button class="tb" id="chiudiPdfBtn" title="Chiudi il PDF" aria-label="Chiudi il PDF">Chiudi PDF</button>
       </div>
-      <button class="tb" id="cercaBtn" style="margin-left:auto">Cerca</button>
     </div>
     <div class="barra-riga" id="ricerca" hidden>
       <input id="cercaInput" type="text" placeholder="Cerca nel PDF" autocomplete="off">
@@ -53,8 +58,38 @@
         <div id="pagine"></div>
       </div>
     </div>
-    <div class="radiale" id="radiale"></div>
-    <button class="bolla" id="bolla" aria-label="Aggiungi" aria-expanded="false" hidden></button>
+    <div id="bozza" hidden>
+      <div class="scheda">
+        <div class="campo">
+          <label for="bozzaNome">Nome del PDF</label>
+          <input id="bozzaNome" type="text" maxlength="200" placeholder="Nome del PDF che verrà generato" autocomplete="off">
+        </div>
+        <div class="campo">
+          <label for="bozzaMateria">Materia</label>
+          <select id="bozzaMateria"></select>
+        </div>
+        <div class="campo">
+          <span class="campo-titolo">File scelti</span>
+          <div class="carte" id="bozzaCarte"></div>
+        </div>
+        <div class="campo">
+          <span class="campo-titolo">Opzioni</span>
+          <div id="bozzaOpzioni"></div>
+        </div>
+        <div class="azioni">
+          <button class="tb tb-pericolo" id="bozzaElimina">Elimina bozza</button>
+          <button class="tb tb-primario" id="bozzaGenera">Genera</button>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="fileScelta" multiple hidden>
+    <div class="radiale centrata" id="radiale"></div>
+    <button class="bolla centrata" id="bolla" aria-label="Aggiungi" aria-expanded="false">
+      <svg class="icona-modifica" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+      </svg>
+    </button>
   </div>
 </main>
 <script type="module" src="app.js"></script>
