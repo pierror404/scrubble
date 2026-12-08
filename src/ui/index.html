@@ -9,6 +9,12 @@
 <body>
 
 <aside id="materie">
+  <div class="logo">
+    <span class="bb logo-bolla logo-bolla-sx" aria-hidden="true"></span>
+    <span class="bb logo-bolla logo-bolla-dx" aria-hidden="true"></span>
+    <span class="logo-nome">Scrubble</span>
+    <span class="logo-motto">notes in a bubble</span>
+  </div>
   <div class="top"><h1>Materie</h1><button class="aggiungi" id="aggiungi" title="Aggiungi materia" aria-label="Aggiungi materia">+</button></div>
   <nav id="materieNav"></nav>
   <div id="nuova" hidden>
@@ -52,7 +58,26 @@
     </div>
   </div>
   <div id="area">
-    <div id="msg">Scegli una materia, poi un PDF</div>
+    <!-- Stato vuoto: finestrella con il messaggio di #msg come titolo. Le decorazioni stanno
+         fuori da #msg, perche viewer.js ne riscrive il testo (caricamento, errori). -->
+    <div class="vuoto">
+      <div class="finestrella-barra">
+        <span class="finestrella-titolo">Scrubble</span>
+        <span class="finestrella-pallini" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+      <div class="vuoto-corpo">
+        <span class="bb caricamento-bolla" aria-hidden="true"></span>
+        <div id="msg">Scegli una materia, poi un PDF</div>
+        <div class="passi">
+          <span class="passo passo-menta">1 · Materia</span>
+          <span class="passo-freccia" aria-hidden="true">&rarr;</span>
+          <span class="passo passo-bianca">2 · PDF</span>
+          <span class="passo-freccia" aria-hidden="true">&rarr;</span>
+          <span class="passo passo-lilla">3 · Riassunto</span>
+        </div>
+      </div>
+      <span class="stella" aria-hidden="true"></span>
+    </div>
     <div id="scroller" tabindex="0" hidden>
       <div id="contenuto">
         <div id="pagine"></div>
@@ -60,35 +85,52 @@
     </div>
     <div id="bozza" hidden>
       <div class="scheda">
-        <div class="campo">
-          <label for="bozzaNome">Nome del PDF</label>
-          <input id="bozzaNome" type="text" maxlength="200" placeholder="Nome del PDF che verrà generato" autocomplete="off">
+        <div class="finestrella-barra">
+          <span class="finestrella-titolo">Nuovo riassunto</span>
+          <span class="finestrella-pallini" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
-        <div class="campo">
-          <label for="bozzaMateria">Materia</label>
-          <select id="bozzaMateria"></select>
-        </div>
-        <div class="campo">
-          <span class="campo-titolo">File scelti</span>
-          <div class="carte" id="bozzaCarte"></div>
-        </div>
-        <div class="campo">
-          <span class="campo-titolo">Opzioni</span>
-          <div id="bozzaOpzioni"></div>
-        </div>
-        <div class="azioni">
-          <button class="tb tb-pericolo" id="bozzaElimina">Elimina bozza</button>
-          <button class="tb tb-primario" id="bozzaGenera">Genera</button>
+        <div class="scheda-corpo">
+          <div class="campo">
+            <label for="bozzaNome">Nome del PDF</label>
+            <input id="bozzaNome" type="text" maxlength="200" placeholder="Nome del PDF che verrà generato" autocomplete="off">
+          </div>
+          <div class="campo">
+            <label for="bozzaMateria">Materia</label>
+            <select id="bozzaMateria"></select>
+          </div>
+          <div class="campo">
+            <span class="campo-titolo">File scelti</span>
+            <div class="carte" id="bozzaCarte"></div>
+          </div>
+          <div class="campo">
+            <span class="campo-titolo">Opzioni</span>
+            <div id="bozzaOpzioni"></div>
+          </div>
+          <div class="azioni">
+            <button class="tb tb-pericolo" id="bozzaElimina">Elimina bozza</button>
+            <button class="tb tb-primario" id="bozzaGenera">Genera</button>
+          </div>
         </div>
       </div>
     </div>
     <input type="file" id="fileScelta" multiple hidden>
     <div class="radiale centrata" id="radiale"></div>
     <button class="bolla centrata" id="bolla" aria-label="Aggiungi" aria-expanded="false">
-      <svg class="icona-modifica" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
-      </svg>
+      <!-- un wrapper per ogni trasformazione: entrata, galleggiamento e ingrandimento al passaggio
+           del mouse non si sovrascrivono fra loro -->
+      <span class="bolla-entrata">
+        <span class="bolla-galleggia">
+          <span class="bolla-hover">
+            <span class="bb bolla-sfera">
+              <span class="bolla-piu" aria-hidden="true"></span>
+              <svg class="icona-modifica" viewBox="0 0 24 24" fill="currentColor" stroke="#111"
+                   stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+              </svg>
+            </span>
+          </span>
+        </span>
+      </span>
     </button>
   </div>
 </main>
