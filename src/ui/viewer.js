@@ -52,6 +52,7 @@ export function nascondiPdf() {
   chiudiRicerca();
   chiudiMenu();
   msg.textContent = MSG_INIZIALE;
+  msg.classList.remove('caricando'); // ferma la bolla che si gonfia
   msg.style.display = 'flex';
 }
 
@@ -59,6 +60,7 @@ export async function mostraPdf(url) {
   nascondiPdf();
   const token = tokenPdf;
   msg.textContent = 'Caricamento…';
+  msg.classList.add('caricando'); // mostra la bolla che si gonfia sopra il testo
   try {
     const lib = await caricaPdfjs();
     const doc = await lib.getDocument({ url }).promise;
@@ -71,6 +73,7 @@ export async function mostraPdf(url) {
     scroller.hidden = false;
     scroller.scrollTop = 0;
     scroller.focus({ preventScroll : true });
+    msg.classList.remove('caricando');
     msg.style.display = 'none';
     barra.hidden = false;
     pagTot.textContent = '/ ' + doc.numPages;
@@ -92,6 +95,7 @@ export async function mostraPdf(url) {
     scroller.hidden = true;
     bollaPronta = false;
     impostaBollaCentrata(true);
+    msg.classList.remove('caricando');
     msg.style.display = 'flex';
     msg.textContent = pdfjs ? 'Impossibile aprire questo PDF' : 'Libreria PDF.js non trovata: metti pdf.min.mjs e pdf.worker.min.mjs accanto ad app.py';
   }
@@ -446,8 +450,8 @@ const OPZIONI = [
                   '<circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>')
   }
 ];
-const ANGOLI = [ 155, 115, 65, 25 ];  // gradi, da sinistra a destra lungo l'arco sopra la bolla
-const RAGGIO_X = 146, RAGGIO_Y = 101; // ellisse concentrica alla bolla (100x55), piu grande di 46px
+const ANGOLI = [ 160, 120, 60, 20 ]; // gradi, da sinistra a destra lungo l'arco sopra la bolla
+const RAGGIO = 175;                  // distanza dal centro della bolla grande
 const radiale = document.getElementById('radiale');
 let menuAperto = false;
 
@@ -457,10 +461,10 @@ OPZIONI.forEach((o, i) => {
   b.className = 'opz';
   b.title = o.nome;
   b.setAttribute('aria-label', o.nome);
-  b.innerHTML = o.icona;
-  b.style.setProperty('--x', (RAGGIO_X * Math.cos(rad)).toFixed(1) + 'px');
-  b.style.setProperty('--y', (-RAGGIO_Y * Math.sin(rad)).toFixed(1) + 'px');
-  b.style.setProperty('--ritardo', (i * 45) + 'ms');
+  b.innerHTML = o.icona + '<i class="gocce" aria-hidden="true"></i>'; // gocce dell'animazione di chiusura
+  b.style.setProperty('--x', (RAGGIO * Math.cos(rad)).toFixed(1) + 'px');
+  b.style.setProperty('--y', (-RAGGIO * Math.sin(rad)).toFixed(1) + 'px');
+  b.style.setProperty('--ritardo', (i * 60) + 'ms');
   b.onclick = () => {
     console.log('Premuto pulsante ' + o.nome);
     chiudiMenu();
@@ -504,7 +508,16 @@ const ro = new ResizeObserver(() => {
 ro.observe(scroller);
 ro.observe(contenuto);
 
+let timerScoppio = null;
+
 function impostaMenu(aperto) {
+  // chiusura: le bolline scoppiano (classe "scoppio") prima di sparire
+  clearTimeout(timerScoppio);
+  radiale.classList.remove('scoppio');
+  if (!aperto && menuAperto) {
+    radiale.classList.add('scoppio');
+    timerScoppio = setTimeout(() => radiale.classList.remove('scoppio'), 220);
+  }
   menuAperto = aperto;
   radiale.classList.toggle('aperto', aperto);
   bolla.classList.toggle('aperta', aperto);
