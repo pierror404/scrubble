@@ -136,8 +136,8 @@ body {
   color: var(--inchiostro);
   font-family: var(--testo);
   font-weight: 600;
-  /* sfondo di tutta la finestra: blu a quadretti */
-  background-color: var(--blu);
+  /* sfondo di tutta la finestra: azzurro a quadretti */
+  background-color: #c0cdf4;
   background-image:
     linear-gradient(rgba(30, 45, 140, 0.35) 1.5px, transparent 1.5px),
     linear-gradient(90deg, rgba(30, 45, 140, 0.35) 1.5px, transparent 1.5px);
