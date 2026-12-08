@@ -226,50 +226,16 @@ aside {
 
 /* ---- Logo ---- */
 .logo {
-  position: relative;
-  margin: 10px 2px 14px;
-  padding: 10px 16px 8px;
-  background: var(--blu);
-  border: var(--bordo);
-  border-radius: var(--pillola);
-  box-shadow: var(--ombra-piccola);
-  display: flex;
-  flex-direction: column;
+  margin: 4px 6px 16px;
   flex-shrink: 0;
+  text-align: center;
 }
 .logo-nome {
   font-family: var(--titolo);
   font-weight: 800;
   font-size: 30px;
   line-height: 1.05;
-  color: var(--burro);
-}
-.logo-motto {
-  align-self: flex-end;
-  font-family: var(--titolo);
-  font-weight: 800;
-  font-size: 13px;
-  line-height: 1.1;
-  white-space: nowrap;
-  color: var(--menta);
-}
-/* le due bollicine stanno sugli angoli in alto, senza coprire la scritta */
-.logo-bolla {
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
-}
-.logo-bolla-sx {
-  width: 46px;
-  height: 46px;
-  top: -26px;
-  left: -12px;
-}
-.logo-bolla-dx {
-  width: 34px;
-  height: 34px;
-  top: -20px;
-  right: -8px;
+  color: var(--inchiostro);
 }
 
 /* ---- Etichette MATERIE / BOZZE ---- */
@@ -961,6 +927,14 @@ main {
   font-size: 18px;
   color: #fff;
 }
+/* Messaggio di errore: non e un titolo, quindi testo normale e accento rosso */
+.vuoto:has(#msg.errore) #msg {
+  font-family: var(--testo);
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1.35;
+  color: var(--rosso);
+}
 @keyframes gonfia {
   0% {
     transform: scale(0.45);
@@ -1594,26 +1568,8 @@ main {
   #pdfbar {
     width: 168px;
   }
-  .logo {
-    padding: 8px 12px 6px;
-  }
   .logo-nome {
-    font-size: 20px;
-  }
-  .logo-motto {
-    font-size: 10px;
-  }
-  .logo-bolla-sx {
-    width: 36px;
-    height: 36px;
-    top: -20px;
-    left: -10px;
-  }
-  .logo-bolla-dx {
-    width: 26px;
-    height: 26px;
-    top: -15px;
-    right: -6px;
+    font-size: 24px;
   }
   button.item {
     padding-right: 46px;

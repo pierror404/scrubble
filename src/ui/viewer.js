@@ -52,7 +52,7 @@ export function nascondiPdf() {
   chiudiRicerca();
   chiudiMenu();
   msg.textContent = MSG_INIZIALE;
-  msg.classList.remove('caricando'); // ferma la bolla che si gonfia
+  msg.classList.remove('caricando', 'errore'); // ferma la bolla che si gonfia
   msg.style.display = 'flex';
 }
 
@@ -94,8 +94,10 @@ export async function mostraPdf(url) {
       return;
     scroller.hidden = true;
     bollaPronta = false;
+    console.error('Apertura del PDF non riuscita:', url, e);
     impostaBollaCentrata(true);
     msg.classList.remove('caricando');
+    msg.classList.add('errore'); // testo piu piccolo: non e un titolo
     msg.style.display = 'flex';
     msg.textContent = pdfjs ? 'Impossibile aprire questo PDF' : 'Libreria PDF.js non trovata: metti pdf.min.mjs e pdf.worker.min.mjs accanto ad app.py';
   }

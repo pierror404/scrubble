@@ -6,3 +6,6 @@ pyvenv.cfg
 data/
 src/claudy_notes.egg-info/
 share/
+# bytecode Python
+__pycache__/
+*.pyc
