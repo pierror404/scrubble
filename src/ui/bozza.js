@@ -282,5 +282,31 @@ fileScelta.addEventListener('change', () => {
 nomeInput.addEventListener('input', () => { if (state.bozza) state.bozza.nome = nomeInput.value; });
 materiaSelect.addEventListener('change', () => { if (state.bozza) state.bozza.materia = materiaSelect.value; });
 document.getElementById('bozzaElimina').addEventListener('click', eliminaDallaScheda);
-document.getElementById('bozzaGenera').addEventListener('click', () => console.log('Premuto pulsante Genera'));
+
+// Breve esplosione di bollicine intorno a "Genera": solo animazione, si cancellano da sole
+function bollicineGenera(btn) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    return;
+  const r = btn.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < 7; i++) {
+    const angolo = (-90 + (i - 3) * 26) * Math.PI / 180; // a ventaglio verso l'alto
+    const distanza = 46 + Math.random() * 34;
+    const lato = 8 + Math.random() * 10;
+    const b = el('span', 'bollicina');
+    b.style.width = b.style.height = lato.toFixed(0) + 'px';
+    b.style.left = cx + 'px';
+    b.style.top = cy + 'px';
+    b.style.setProperty('--dx', (Math.cos(angolo) * distanza).toFixed(0) + 'px');
+    b.style.setProperty('--dy', (Math.sin(angolo) * distanza).toFixed(0) + 'px');
+    b.style.animationDelay = (i * 18) + 'ms';
+    b.addEventListener('animationend', () => b.remove());
+    document.body.appendChild(b);
+  }
+}
+
+document.getElementById('bozzaGenera').addEventListener('click', (e) => {
+  console.log('Premuto pulsante Genera');
+  bollicineGenera(e.currentTarget);
+});
 onStateChange('render', riconcilia);
