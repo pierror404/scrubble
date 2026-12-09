@@ -4,146 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Le mie materie</title>
-<style>
-  :root { --bg:#f3f3f0; --side:#ffffff; --side2:#fafaf8; --text:#1c1c1a; --muted:#6b6b66;
-          --accent:#2f6fed; --accent-bg:#e8f0ff; --line:#e2e2de;
-          --bolla:#2f6fed; --bolla-fg:#ffffff; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#1a1a19; --side:#232322; --side2:#1f1f1e; --text:#ececea; --muted:#9a9a94;
-            --accent:#8fb2ff; --accent-bg:#2a3550; --line:#333331;
-            --bolla:#8fb2ff; --bolla-fg:#14213d; }
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin:0; height:100vh; display:flex; background:var(--bg); color:var(--text);
-         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-
-  aside { flex-shrink:0; background:var(--side); border-right:1px solid var(--line);
-          overflow-y:auto; padding:16px 12px; display:flex; flex-direction:column; gap:4px; }
-  #materie { width:220px; }
-  #pdfbar { width:250px; background:var(--side2); }
-
-  .top { display:flex; justify-content:space-between; align-items:center; margin:0 8px 12px; }
-  h1 { margin:0; font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
-       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .aggiungi { background:none; border:none; color:var(--muted); cursor:pointer; font-size:22px;
-              line-height:1; width:28px; height:28px; border-radius:6px; }
-  .aggiungi:hover { background:var(--bg); color:var(--text); }
-  #nuova { padding:0 4px; }
-  #nuovaNome, .rinomina-input { width:100%; padding:9px 10px; border:1px solid var(--accent); border-radius:8px;
-               background:var(--side); color:var(--text); font:inherit; outline:none; }
-  #nuovaErr, .riga-err { color:#d9534f; font-size:13px; margin:6px 4px 0; }
-
-  nav { display:flex; flex-direction:column; gap:4px; position:relative; }
-  #pdfNav { flex:1; }
-  button.item { width:100%; text-align:left; border:none; background:none; color:inherit; font:inherit;
-                cursor:pointer; border-radius:8px; padding:10px 12px; }
-  button.item:hover { background:var(--bg); }
-  button.item.active { background:var(--accent-bg); color:var(--accent); font-weight:600; }
-  button.materia { font-weight:600; padding-right:40px; }
-  .riga { position:relative; }
-  .dots { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:28px; height:28px;
-            display:flex; align-items:center; justify-content:center; border:none; background:none;
-            color:var(--muted); border-radius:6px; cursor:pointer; opacity:0; transition:opacity .12s; }
-  .riga:hover .dots, .dots:focus-visible { opacity:1; }
-  .dots:hover, .dots.aperto { background:rgba(128,128,128,.22); color:var(--text); }
-  .dots.aperto { opacity:1; }
-  @media (hover: none) { .dots { opacity:1; } }
-
-  /* Menu a tendina dei tre puntini */
-  #tendina { position:fixed; z-index:50; min-width:176px; padding:6px; display:flex; flex-direction:column; gap:2px;
-             background:var(--side); border:1px solid var(--line); border-radius:10px;
-             box-shadow:0 8px 24px rgba(0,0,0,.25); animation:tendina-in .12s ease; }
-  @keyframes tendina-in { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
-  #tendina .voce { text-align:left; border:none; background:none; color:var(--text); font:inherit;
-                   padding:9px 12px; border-radius:7px; cursor:pointer; }
-  #tendina .voce:hover { background:var(--accent-bg); color:var(--accent); }
-  #tendina .voce.pericolo { color:#d9534f; }
-  #tendina .voce.pericolo:hover { background:rgba(217,83,79,.14); color:#d9534f; }
-  button.pdf { padding-right:40px; }
-  .nome { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2;
-          overflow:hidden; overflow-wrap:anywhere; }
-  .riga-edit { padding:0 4px; }
-  /* Riordino con il trascinamento */
-  .riga.trascinata { z-index:5; background:var(--side); border-radius:8px; pointer-events:none;
-                     box-shadow:0 6px 18px rgba(0,0,0,.28); }
-  body.trascinando .riga:not(.trascinata) { transition:transform .18s ease; }   /* le altre righe si spostano fluide */
-  body.trascinando button.item:hover:not(.active) { background:none; }
-  body.trascinando .dots { opacity:0 !important; }
-  body.trascinando, body.trascinando * { cursor:grabbing !important; user-select:none; }
-  .vuoto-lista { padding:8px 12px; color:var(--muted); font-size:14px; }
-
-  main { flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
-  #area { flex:1; min-height:0; position:relative; overflow:hidden; }
-  /* Visualizzatore: pagine PDF in colonna, con il pulsante a ellisse in fondo al contenuto */
-  #scroller { position:absolute; inset:0; overflow-y:auto; }
-  #scroller:focus { outline:none; }
-  #contenuto { min-height:100%; padding:16px 16px 150px; }  /* 150px = spazio vuoto dopo l'ultima pagina */
-  #pagine { display:flex; flex-direction:column; gap:12px; }
-  .pagina { position:relative; flex-shrink:0; margin-inline:auto; width:calc(min(100%, 960px) * var(--zoom, 1));
-            background:#fff; box-shadow:0 1px 6px rgba(0,0,0,.25); }
-  .pagina canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
-
-  /* Barra sopra il PDF: zoom, pagina, ricerca */
-  #barra { flex-shrink:0; background:var(--side); border-bottom:1px solid var(--line); }
-  .barra-riga { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; padding:8px 12px; }
-  #ricerca { border-top:1px solid var(--line); }
-  .gruppo { display:flex; align-items:center; gap:6px; }
-  .tb { height:32px; min-width:32px; padding:0 12px; border:1px solid var(--line); border-radius:8px;
-        background:var(--side); color:var(--text); font:inherit; cursor:pointer; }
-  .tb:hover:not(:disabled) { background:var(--accent-bg); color:var(--accent); border-color:var(--accent); }
-  .tb:disabled { opacity:.4; cursor:default; }
-  .tb.attivo { background:var(--accent-bg); color:var(--accent); border-color:var(--accent); }
-  .tb-zoom { padding:0; font-size:20px; line-height:1; }
-  #zoomLabel { min-width:48px; text-align:center; color:var(--muted); font-size:14px; }
-  .etichetta, #pagTot, #cercaConta { color:var(--muted); font-size:14px; }
-  #cercaConta { min-width:72px; }
-  #pagInput, #cercaInput { height:32px; padding:0 10px; border:1px solid var(--line); border-radius:8px;
-        background:var(--bg); color:var(--text); font:inherit; outline:none; }
-  #pagInput { width:56px; text-align:center; }
-  #cercaInput { flex:1; min-width:140px; max-width:320px; }
-  #pagInput:focus, #cercaInput:focus { border-color:var(--accent); }
-  /* Menu radiale: i 4 pulsanti escono da dietro la bolla e si dispongono ad arco attorno alla sua forma */
-  .bolla.aperta { --rot: 45deg; }   /* il "+" ruota e diventa una "x" */
-  .radiale { position:absolute; left:50%; bottom:0; width:0; height:0; z-index:1;
-             translate:0 calc(var(--alza, 0px) * -1); }
-  .opz { position:absolute; left:-26px; top:-26px; width:52px; height:52px; padding:0; border-radius:50%;
-         border:1px solid var(--line); background:var(--side); color:var(--accent); cursor:pointer;
-         display:flex; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(0,0,0,.28);
-         translate:0 0; scale:.3; opacity:0; visibility:hidden;
-         transition:translate .22s ease, scale .22s ease, opacity .18s ease, visibility 0s linear .22s; }
-  .radiale.aperto .opz { translate:var(--x) var(--y); scale:1; opacity:1; visibility:visible;
-         transition:translate .4s cubic-bezier(.34,1.56,.64,1) var(--ritardo, 0s),
-                    scale .4s cubic-bezier(.34,1.56,.64,1) var(--ritardo, 0s),
-                    opacity .2s ease var(--ritardo, 0s), visibility 0s linear 0s; }
-  .radiale.aperto .opz:hover { scale:1.12; background:var(--accent-bg); transition-delay:0s; }
-  .hl { position:absolute; background:rgba(255,214,0,.5); mix-blend-mode:multiply; border-radius:2px; pointer-events:none; }
-  .hl.corrente { background:rgba(255,140,0,.65); }
-  #msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-         color:var(--muted); text-align:center; padding:24px; }
-
-  /* Pulsante a ellisse: centrato sul PDF, a meta fuori dallo schermo (si vede solo la meta superiore) */
-  .bolla { position:absolute; left:50%; bottom:0; width:200px; height:110px; border:none;
-           border-radius:50%; background:var(--bolla); cursor:pointer; z-index:2;
-           transform:translate(-50%, 50%);
-           translate:0 calc(var(--alza, 0px) * -1);   /* sollevamento legato allo scorrimento */
-           box-shadow:0 -4px 14px rgba(0,0,0,.25);
-           transition:transform .18s ease, box-shadow .18s ease; }
-  .bolla:hover { transform:translate(-50%, calc(50% - 12px)); box-shadow:0 -8px 20px rgba(0,0,0,.3); }
-  /* Il "+" resta al centro della parte visibile del pulsante: all'inizio sono visibili 55px su 110,
-     poi la parte visibile cresce con --alza (e di altri 12px al passaggio del mouse) */
-  .bolla::before, .bolla::after { content:""; position:absolute; left:50%;
-           top:calc(min(110px, 55px + var(--alza, 0px)) / 2);
-           transform:translate(-50%, -50%) translateY(var(--hov, 0px)) rotate(var(--rot, 0deg));
-           transition:transform .18s ease; background:var(--bolla-fg); border-radius:4px; }
-  .bolla:hover { --hov: calc((min(110px, 55px + var(--alza, 0px) + 12px) - min(110px, 55px + var(--alza, 0px))) / 2); }
-  .bolla::before { width:36px; height:8px; }
-  .bolla::after  { width:8px; height:36px; }
-</style>
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
 <aside id="materie">
+  <div class="logo"><span class="logo-nome">Scrubble</span></div>
   <div class="top"><h1>Materie</h1><button class="aggiungi" id="aggiungi" title="Aggiungi materia" aria-label="Aggiungi materia">+</button></div>
   <nav id="materieNav"></nav>
   <div id="nuova" hidden>
@@ -159,19 +25,24 @@
 
 <main>
   <div id="barra" hidden>
-    <div class="barra-riga">
-      <div class="gruppo">
-        <button class="tb tb-zoom" id="zoomMeno" title="Riduci zoom" aria-label="Riduci zoom">&minus;</button>
-        <span id="zoomLabel">100%</span>
-        <button class="tb tb-zoom" id="zoomPiu" title="Aumenta zoom" aria-label="Aumenta zoom">+</button>
+    <div class="barra-riga barra-principale">
+      <div class="barra-sx">
+        <div class="gruppo">
+          <button class="tb tb-zoom" id="zoomMeno" title="Riduci zoom" aria-label="Riduci zoom">&minus;</button>
+          <span id="zoomLabel">100%</span>
+          <button class="tb tb-zoom" id="zoomPiu" title="Aumenta zoom" aria-label="Aumenta zoom">+</button>
+        </div>
+        <div class="gruppo">
+          <span class="etichetta">Pagina</span>
+          <input id="pagInput" type="text" inputmode="numeric" autocomplete="off"
+                 aria-label="Vai alla pagina" title="Scrivi il numero di pagina e premi Invio">
+          <span id="pagTot">/ 1</span>
+        </div>
       </div>
-      <div class="gruppo">
-        <span class="etichetta">Pagina</span>
-        <input id="pagInput" type="text" inputmode="numeric" autocomplete="off"
-               aria-label="Vai alla pagina" title="Scrivi il numero di pagina e premi Invio">
-        <span id="pagTot">/ 1</span>
+      <button class="tb" id="cercaBtn">Cerca</button>
+      <div class="barra-dx">
+        <button class="tb" id="chiudiPdfBtn" title="Chiudi il PDF" aria-label="Chiudi il PDF">Chiudi PDF</button>
       </div>
-      <button class="tb" id="cercaBtn" style="margin-left:auto">Cerca</button>
     </div>
     <div class="barra-riga" id="ricerca" hidden>
       <input id="cercaInput" type="text" placeholder="Cerca nel PDF" autocomplete="off">
@@ -182,905 +53,82 @@
     </div>
   </div>
   <div id="area">
-    <div id="msg">Scegli una materia, poi un PDF</div>
+    <!-- Stato vuoto: finestrella con il messaggio di #msg come titolo. Le decorazioni stanno
+         fuori da #msg, perche viewer.js ne riscrive il testo (caricamento, errori). -->
+    <div class="vuoto">
+      <div class="finestrella-barra">
+        <span class="finestrella-titolo">Scrubble</span>
+        <span class="finestrella-pallini" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+      <div class="vuoto-corpo">
+        <span class="bb caricamento-bolla" aria-hidden="true"></span>
+        <div id="msg">Scegli una materia, poi un PDF</div>
+        <div class="passi">
+          <span class="passo passo-menta">1 · Materia</span>
+          <span class="passo-freccia" aria-hidden="true">&rarr;</span>
+          <span class="passo passo-bianca">2 · PDF</span>
+          <span class="passo-freccia" aria-hidden="true">&rarr;</span>
+          <span class="passo passo-lilla">3 · Riassunto</span>
+        </div>
+      </div>
+      <span class="stella" aria-hidden="true"></span>
+    </div>
     <div id="scroller" tabindex="0" hidden>
       <div id="contenuto">
         <div id="pagine"></div>
       </div>
     </div>
-    <div class="radiale" id="radiale"></div>
-    <button class="bolla" id="bolla" aria-label="Aggiungi" aria-expanded="false" hidden></button>
+    <div id="bozza" hidden>
+      <div class="scheda">
+        <div class="finestrella-barra">
+          <span class="finestrella-titolo">Nuovo riassunto</span>
+          <span class="finestrella-pallini" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+        <div class="scheda-corpo">
+          <div class="campo">
+            <label for="bozzaNome">Nome del PDF</label>
+            <input id="bozzaNome" type="text" maxlength="200" placeholder="Nome del PDF che verrà generato" autocomplete="off">
+          </div>
+          <div class="campo">
+            <label for="bozzaMateria">Materia</label>
+            <select id="bozzaMateria"></select>
+          </div>
+          <div class="campo">
+            <span class="campo-titolo">File scelti</span>
+            <div class="carte" id="bozzaCarte"></div>
+          </div>
+          <div class="campo">
+            <span class="campo-titolo">Opzioni</span>
+            <div id="bozzaOpzioni"></div>
+          </div>
+          <div class="azioni">
+            <button class="tb tb-pericolo" id="bozzaElimina">Elimina bozza</button>
+            <button class="tb tb-primario" id="bozzaGenera">Genera</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="fileScelta" multiple hidden>
+    <div class="radiale centrata" id="radiale"></div>
+    <button class="bolla centrata" id="bolla" aria-label="Aggiungi" aria-expanded="false">
+      <!-- un wrapper per ogni trasformazione: entrata, galleggiamento e ingrandimento al passaggio
+           del mouse non si sovrascrivono fra loro -->
+      <span class="bolla-entrata">
+        <span class="bolla-galleggia">
+          <span class="bolla-hover">
+            <span class="bb bolla-sfera">
+              <span class="bolla-piu" aria-hidden="true"></span>
+              <svg class="icona-modifica" viewBox="0 0 24 24" fill="currentColor" stroke="#111"
+                   stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+              </svg>
+            </span>
+          </span>
+        </span>
+      </span>
+    </button>
   </div>
 </main>
-
-<script>
-  const materieAside = document.getElementById('materie');
-  const materieNav = document.getElementById('materieNav');
-  const pdfbar = document.getElementById('pdfbar');
-  const pdfTitle = document.getElementById('pdfTitle');
-  const pdfNav = document.getElementById('pdfNav');
-  const scroller = document.getElementById('scroller');
-  const pagine = document.getElementById('pagine');
-  const contenuto = document.getElementById('contenuto');
-  const area = document.getElementById('area');
-  const barra = document.getElementById('barra');
-  const zoomMeno = document.getElementById('zoomMeno');
-  const zoomPiu = document.getElementById('zoomPiu');
-  const zoomLabel = document.getElementById('zoomLabel');
-  const pagInput = document.getElementById('pagInput');
-  const pagTot = document.getElementById('pagTot');
-  const cercaBtn = document.getElementById('cercaBtn');
-  const ricercaRiga = document.getElementById('ricerca');
-  const cercaInput = document.getElementById('cercaInput');
-  const cercaConta = document.getElementById('cercaConta');
-  const msg = document.getElementById('msg');
-  const bolla = document.getElementById('bolla');
-
-  let materie = [];
-  let selezionata = null;          // nome della materia selezionata (o null)
-  let aperto = { m: null, f: null }; // PDF attualmente aperto
-  let rinominando = null;          // nome della materia in fase di rinomina (o null)
-  let rinominandoPdf = null;       // nome del file PDF in fase di rinomina (o null)
-
-  const ICONA_PUNTINI = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">' +
-    '<circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>';
-
-  function el(tag, cls, text, onclick) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text) e.textContent = text;
-    if (onclick) e.onclick = onclick;
-    return e;
-  }
-
-  // Bottone con il nome: se e troppo lungo viene troncato con i puntini (il nome completo e nel tooltip)
-  function bottoneNome(cls, testo, onclick) {
-    const b = el('button', cls, null, onclick);
-    b.appendChild(el('span', 'nome', testo));
-    b.title = testo;
-    return b;
-  }
-
-  function renderMaterie() {
-    materieNav.innerHTML = '';
-    if (!materie.length) {
-      materieNav.appendChild(el('div', 'vuoto-lista', 'Nessuna materia: crea delle cartelle dentro "pdf".'));
-      return;
-    }
-    for (const m of materie) {
-      if (rinominando === m.nome) {
-        materieNav.appendChild(rigaRinomina(m.nome));
-        continue;
-      }
-      const riga = el('div', 'riga');
-      riga.dataset.nome = m.nome;
-      riga.appendChild(bottoneNome('item materia' + (selezionata === m.nome ? ' active' : ''),
-                                   m.nome, () => seleziona(m.nome)));
-      riga.appendChild(bottonePuntini('Opzioni della materia', (btn) => apriTendina(btn, vociMateria(m))));
-      materieNav.appendChild(riga);
-    }
-  }
-
-  function renderPdfBar() {
-    const m = materie.find(x => x.nome === selezionata);
-    pdfbar.hidden = !m;
-    if (!m) return;
-    pdfTitle.textContent = m.nome;
-    pdfNav.innerHTML = '';
-    if (!m.file.length) {
-      pdfNav.appendChild(el('div', 'vuoto-lista', 'Nessun PDF in questa materia'));
-      return;
-    }
-    for (const f of m.file) {
-      if (rinominandoPdf === f) {
-        pdfNav.appendChild(rigaRinominaPdf(m.nome, f));
-        continue;
-      }
-      const attivo = aperto.m === m.nome && aperto.f === f;
-      const riga = el('div', 'riga');
-      riga.dataset.nome = f;
-      riga.appendChild(bottoneNome('item pdf' + (attivo ? ' active' : ''),
-                                   nomeSenzaEstensione(f), () => apri(m.nome, f)));
-      riga.appendChild(bottonePuntini('Opzioni del PDF', (btn) => apriTendina(btn, vociPdf(m.nome, f))));
-      pdfNav.appendChild(riga);
-    }
-  }
-
-  function render() { renderMaterie(); renderPdfBar(); }
-
-  function seleziona(nome) { rinominando = null; rinominandoPdf = null; selezionata = nome; render(); }
-  function deseleziona() { rinominando = null; rinominandoPdf = null; selezionata = null; render(); }
-
-  // Rinomina di una materia (rinomina la cartella dentro "pdf")
-  function rigaRinomina(nome) {
-    const box = el('div', 'riga-edit');
-    const input = el('input', 'rinomina-input');
-    input.type = 'text';
-    input.value = nome;
-    input.maxLength = 100;
-    input.autocomplete = 'off';
-    const err = el('div', 'riga-err');
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') confermaRinomina(nome, input, err);
-      else if (e.key === 'Escape') { rinominando = null; renderMaterie(); }
-    });
-    box.appendChild(input);
-    box.appendChild(err);
-    return box;
-  }
-
-  function apriRinomina(nome) {
-    rinominando = nome;
-    rinominandoPdf = null;
-    render();
-    const input = materieNav.querySelector('.rinomina-input');
-    if (input) { input.focus(); input.select(); }
-  }
-
-  async function confermaRinomina(vecchio, input, err) {
-    const nuovo = input.value.trim();
-    if (nuovo === vecchio) { rinominando = null; renderMaterie(); return; }
-    if (!nuovo) { err.textContent = 'Inserisci un nome'; return; }
-    try {
-      const r = await fetch('/api/materie/rinomina', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ vecchio, nome: nuovo })
-      });
-      const d = await r.json();
-      if (!r.ok) { err.textContent = d.errore || 'Errore'; return; }
-      if (selezionata === vecchio) selezionata = nuovo;
-      if (aperto.m === vecchio) aperto.m = nuovo;
-      rinominando = null;
-      await carica();
-    } catch (e) {
-      err.textContent = 'Server non raggiungibile';
-    }
-  }
-
-  function apri(m, f) {
-    aperto = { m, f };
-    rinominando = null;
-    rinominandoPdf = null;
-    mostraPdf('/pdf/' + encodeURIComponent(m) + '/' + encodeURIComponent(f));
-    render();
-  }
-
-  // Rinomina di un PDF (rinomina il file dentro la cartella della materia, mantenendo l'estensione)
-  function nomeSenzaEstensione(f) { return f.replace(/\.pdf$/i, ''); }
-
-  function rigaRinominaPdf(materia, f) {
-    const box = el('div', 'riga-edit');
-    const input = el('input', 'rinomina-input');
-    input.type = 'text';
-    input.value = nomeSenzaEstensione(f);
-    input.maxLength = 100;
-    input.autocomplete = 'off';
-    const err = el('div', 'riga-err');
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') confermaRinominaPdf(materia, f, input, err);
-      else if (e.key === 'Escape') { rinominandoPdf = null; renderPdfBar(); }
-    });
-    box.appendChild(input);
-    box.appendChild(err);
-    return box;
-  }
-
-  function apriRinominaPdf(f) {
-    rinominandoPdf = f;
-    rinominando = null;
-    render();
-    const input = pdfNav.querySelector('.rinomina-input');
-    if (input) { input.focus(); input.select(); }
-  }
-
-  async function confermaRinominaPdf(materia, f, input, err) {
-    const nuovo = input.value.trim();
-    if (nuovo === nomeSenzaEstensione(f)) { rinominandoPdf = null; renderPdfBar(); return; }
-    if (!nuovo) { err.textContent = 'Inserisci un nome'; return; }
-    try {
-      const r = await fetch('/api/pdf/rinomina', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ materia, vecchio: f, nome: nuovo })
-      });
-      const d = await r.json();
-      if (!r.ok) { err.textContent = d.errore || 'Errore'; return; }
-      if (aperto.m === materia && aperto.f === f) aperto.f = d.nome;
-      rinominandoPdf = null;
-      await carica();
-    } catch (e) {
-      err.textContent = 'Server non raggiungibile';
-    }
-  }
-
-  // ---- Visualizzatore PDF (PDF.js: file pdf.min.mjs e pdf.worker.min.mjs accanto ad app.py) ----
-  const MAX_W = 960;                 // larghezza massima di una pagina a zoom 100% (pixel CSS)
-  const MAX_PIXEL = 16e6;            // area massima di un canvas (limite di Safari)
-  const MSG_INIZIALE = msg.textContent;
-  let pdfjs = null, pdfCorrente = null, tokenPdf = 0, osservatore = null;
-
-  async function caricaPdfjs() {
-    if (!pdfjs) {
-      const lib = await import('/pdf.min.mjs');
-      lib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-      pdfjs = lib;
-    }
-    return pdfjs;
-  }
-
-  function nascondiPdf() {
-    tokenPdf++;
-    if (osservatore) { osservatore.disconnect(); osservatore = null; }
-    if (pdfCorrente) { pdfCorrente.destroy(); pdfCorrente = null; }
-    pagine.innerHTML = '';
-    scroller.hidden = true;
-    bolla.hidden = true;
-    barra.hidden = true;
-    chiudiRicerca();
-    chiudiMenu();
-    msg.textContent = MSG_INIZIALE;
-    msg.style.display = 'flex';
-  }
-
-  async function mostraPdf(url) {
-    nascondiPdf();
-    const token = tokenPdf;
-    msg.textContent = 'Caricamento…';
-    try {
-      const lib = await caricaPdfjs();
-      const doc = await lib.getDocument({ url }).promise;
-      if (token !== tokenPdf) { doc.destroy(); return; }
-      pdfCorrente = doc;
-      osservatore = new IntersectionObserver(osserva, { root: scroller, rootMargin: '100% 0px' });
-      scroller.hidden = false;
-      scroller.scrollTop = 0;
-      scroller.focus({ preventScroll: true });
-      msg.style.display = 'none';
-      barra.hidden = false;
-      pagTot.textContent = '/ ' + doc.numPages;
-      pagInput.value = '1';
-      aggiornaZoom();
-      for (let n = 1; n <= doc.numPages; n++) {
-        const page = await doc.getPage(n);
-        if (token !== tokenPdf) return;
-        const vp = page.getViewport({ scale: 1 });
-        creaPagina(n, vp.width, vp.height);
-      }
-      bolla.hidden = false;   // il pulsante compare solo a pagine create, cosi l'altezza e definitiva
-      aggiornaBolla();
-    } catch (e) {
-      if (token !== tokenPdf) return;
-      scroller.hidden = true;
-      msg.style.display = 'flex';
-      msg.textContent = pdfjs
-        ? 'Impossibile aprire questo PDF'
-        : 'Libreria PDF.js non trovata: metti pdf.min.mjs e pdf.worker.min.mjs accanto ad app.py';
-    }
-  }
-
-  // Ogni pagina e un segnaposto con le proporzioni giuste; viene disegnata solo quando e vicina alla vista
-  function creaPagina(n, w, h) {
-    const el = document.createElement('div');
-    el.className = 'pagina';
-    el.style.aspectRatio = w + ' / ' + h;
-    const canvas = document.createElement('canvas');
-    el.appendChild(canvas);
-    pagine.appendChild(el);
-    el._p = { num: n, canvas, task: null, stato: 'vuota', gen: 0 };
-    osservatore.observe(el);
-  }
-
-  function osserva(entries) {
-    for (const en of entries) {
-      const p = en.target._p;
-      if (en.isIntersecting) disegnaPagina(p); else rilasciaPagina(p);
-    }
-  }
-
-  async function disegnaPagina(p) {
-    const doc = pdfCorrente;
-    if (!doc || p.stato !== 'vuota') return;
-    const gen = ++p.gen;
-    p.stato = 'disegno';
-    try {
-      const page = await doc.getPage(p.num);
-      if (gen !== p.gen) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const base = page.getViewport({ scale: 1 });
-      let scala = (MAX_W * zoom * dpr) / base.width;
-      const pixel = base.width * scala * base.height * scala;
-      if (pixel > MAX_PIXEL) scala *= Math.sqrt(MAX_PIXEL / pixel);   // limite dei canvas del browser
-      const vp = page.getViewport({ scale: scala });
-      p.canvas.width = Math.floor(vp.width);
-      p.canvas.height = Math.floor(vp.height);
-      p.task = page.render({ canvasContext: p.canvas.getContext('2d'), viewport: vp });
-      await p.task.promise;
-      if (gen === p.gen) p.stato = 'pronta';
-    } catch (e) {
-      if (gen === p.gen) p.stato = 'vuota';
-    }
-  }
-
-  function rilasciaPagina(p) {
-    p.gen++;
-    if (p.task) { try { p.task.cancel(); } catch (e) {} p.task = null; }
-    p.canvas.width = 0;   // libera la memoria delle pagine lontane
-    p.canvas.height = 0;
-    p.stato = 'vuota';
-  }
-
-  // Il pulsante sta fisso in basso (meta visibile). Solo negli ultimi ALZA_MAX px di scorrimento si solleva
-  // alla stessa velocita dello scorrimento, fino a mostrarsi per intero sopra lo spazio vuoto dopo il PDF.
-  const ALZA_MAX = 71;   // 55px (meta nascosta) + 16px di margine dal bordo inferiore
-  function aggiornaBolla() {
-    const resto = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
-    const alza = Math.max(0, Math.min(ALZA_MAX, ALZA_MAX - resto));
-    area.style.setProperty('--alza', alza + 'px');   // lo ereditano la bolla e il menu radiale
-  }
-  scroller.addEventListener('scroll', () => { aggiornaBolla(); aggiornaPaginaCorrente(); }, { passive: true });
-  const ro = new ResizeObserver(() => { aggiornaBolla(); aggiornaPaginaCorrente(); });   // cambia l'altezza se si ridimensiona la finestra o le barre
-  ro.observe(scroller);
-  ro.observe(contenuto);
-
-  // ---- Zoom ----
-  const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
-  let zoom = 1;
-
-  function aggiornaZoom() {
-    zoomLabel.textContent = Math.round(zoom * 100) + '%';
-    zoomMeno.disabled = zoom <= ZOOM_STEPS[0];
-    zoomPiu.disabled = zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
-  }
-
-  function cambiaZoom(verso) {
-    if (!osservatore) return;
-    const i = ZOOM_STEPS.indexOf(zoom);
-    const nuovo = ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, i + verso))];
-    if (nuovo === zoom) return;
-    // si resta sul punto del documento che era al centro della vista
-    const h0 = pagine.offsetHeight;
-    const rapporto = h0 ? (scroller.scrollTop + scroller.clientHeight / 2 - pagine.offsetTop) / h0 : 0;
-    zoom = nuovo;
-    pagine.style.setProperty('--zoom', zoom);
-    scroller.scrollTop = pagine.offsetTop + rapporto * pagine.offsetHeight - scroller.clientHeight / 2;
-    // le pagine vengono ridisegnate alla nuova risoluzione
-    for (const el of pagine.children) {
-      rilasciaPagina(el._p);
-      osservatore.unobserve(el);
-      osservatore.observe(el);
-    }
-    aggiornaZoom();
-    aggiornaPaginaCorrente();
-  }
-
-  zoomMeno.onclick = () => cambiaZoom(-1);
-  zoomPiu.onclick = () => cambiaZoom(1);
-
-  // ---- Numero di pagina ----
-  function paginaCorrente() {
-    const els = pagine.children;
-    if (!els.length) return 1;
-    const y = scroller.scrollTop + scroller.clientHeight / 2;
-    let lo = 0, hi = els.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (els[mid].offsetTop <= y) lo = mid; else hi = mid - 1;
-    }
-    return lo + 1;
-  }
-
-  function aggiornaPaginaCorrente() {
-    if (document.activeElement !== pagInput) pagInput.value = paginaCorrente();
-  }
-
-  function vaiAPagina() {
-    const n = parseInt(pagInput.value, 10);
-    const tot = pagine.children.length;
-    if (isNaN(n) || !tot) { pagInput.value = paginaCorrente(); return; }
-    const k = Math.min(Math.max(n, 1), tot);
-    scroller.scrollTo({ top: Math.max(0, pagine.children[k - 1].offsetTop - 12) });
-    pagInput.value = k;
-    pagInput.select();
-  }
-
-  pagInput.addEventListener('focus', () => pagInput.select());
-  pagInput.addEventListener('blur', aggiornaPaginaCorrente);
-  pagInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') vaiAPagina();
-    else if (e.key === 'Escape') pagInput.blur();
-  });
-
-  // ---- Ricerca nel testo del PDF ----
-  let tokenRicerca = 0;
-  let risultati = [], indiceRis = -1, termineRis = '';
-
-  // minuscolo e senza accenti, mantenendo la stessa lunghezza del testo originale
-  function normalizza(s) {
-    let out = '';
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      out += /\s/.test(c) ? ' ' : (c.normalize('NFD')[0] || c).toLowerCase().charAt(0);
-    }
-    return out;
-  }
-
-  async function testoPagina(doc, n) {
-    const cache = doc.__testi || (doc.__testi = {});
-    if (cache[n]) return cache[n];
-    const page = await doc.getPage(n);
-    const vp = page.getViewport({ scale: 1 });
-    const tc = await page.getTextContent();
-    let testo = '';
-    const items = [];
-    for (const it of tc.items) {
-      if (typeof it.str !== 'string') continue;
-      items.push({ start: testo.length, len: it.str.length, t: it.transform, w: it.width, h: it.height });
-      testo += it.str;
-      if (it.hasEOL) testo += ' ';
-    }
-    return (cache[n] = { norm: normalizza(testo), items, vp });
-  }
-
-  // rettangoli (in % della pagina) che coprono testo[da, a)
-  function rettangoli(d, da, a) {
-    const out = [];
-    for (const it of d.items) {
-      const iA = it.start, iB = it.start + it.len;
-      if (iA >= a) break;
-      if (iB <= da || !it.len || !(it.w > 0)) continue;
-      const s = (Math.max(da, iA) - iA) / it.len, e = (Math.min(a, iB) - iA) / it.len;
-      const [ta, tb, tc, td, tx, ty] = it.t;
-      const lu = Math.hypot(ta, tb) || 1, la = Math.hypot(tc, td) || 1;
-      const ux = ta / lu, uy = tb / lu, vx = tc / la, vy = td / la;
-      const punto = (k, su) => d.vp.convertToViewportPoint(
-        tx + ux * it.w * k + vx * it.h * su, ty + uy * it.w * k + vy * it.h * su);
-      const pts = [punto(s, -0.2), punto(e, -0.2), punto(e, 0.85), punto(s, 0.85)];
-      const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
-      const x0 = Math.min(...xs), y0 = Math.min(...ys);
-      out.push({ x: x0 / d.vp.width * 100, y: y0 / d.vp.height * 100,
-                 w: (Math.max(...xs) - x0) / d.vp.width * 100,
-                 h: (Math.max(...ys) - y0) / d.vp.height * 100 });
-    }
-    return out;
-  }
-
-  function pulisciEvidenziazioni() {
-    pagine.querySelectorAll('.hl').forEach(e => e.remove());
-  }
-
-  async function cerca() {
-    const doc = pdfCorrente;
-    const termine = cercaInput.value.trim();
-    const token = ++tokenRicerca;
-    pulisciEvidenziazioni();
-    risultati = []; indiceRis = -1; termineRis = termine;
-    if (!doc || !termine) { cercaConta.textContent = ''; return; }
-    cercaConta.textContent = 'Cerco…';
-    const q = normalizza(termine);
-    const trovati = [];
-    try {
-      for (let n = 1; n <= doc.numPages; n++) {
-        const d = await testoPagina(doc, n);
-        if (token !== tokenRicerca) return;
-        let i = d.norm.indexOf(q);
-        while (i !== -1) {
-          trovati.push({ pagina: n, rects: rettangoli(d, i, i + q.length), els: [] });
-          i = d.norm.indexOf(q, i + q.length);
-        }
-      }
-    } catch (e) {
-      if (token === tokenRicerca) cercaConta.textContent = 'Ricerca non riuscita';
-      return;
-    }
-    if (token !== tokenRicerca) return;
-    risultati = trovati;
-    if (!risultati.length) { cercaConta.textContent = 'Nessun risultato'; return; }
-    for (const r of risultati) {
-      const el = pagine.children[r.pagina - 1];
-      r.els = r.rects.map(rc => {
-        const h = document.createElement('div');
-        h.className = 'hl';
-        h.style.left = rc.x + '%'; h.style.top = rc.y + '%';
-        h.style.width = rc.w + '%'; h.style.height = rc.h + '%';
-        el.appendChild(h);
-        return h;
-      });
-    }
-    // si parte dal primo risultato dalla pagina che si sta guardando in poi
-    const corrente = paginaCorrente();
-    const primo = risultati.findIndex(r => r.pagina >= corrente);
-    mostraRisultato(primo === -1 ? 0 : primo);
-  }
-
-  function mostraRisultato(i) {
-    if (risultati[indiceRis]) risultati[indiceRis].els.forEach(e => e.classList.remove('corrente'));
-    indiceRis = i;
-    const r = risultati[i];
-    r.els.forEach(e => e.classList.add('corrente'));
-    cercaConta.textContent = (i + 1) + ' di ' + risultati.length;
-    const rc = r.rects[0];
-    if (!rc) return;
-    const el = pagine.children[r.pagina - 1];
-    const y = el.offsetTop + rc.y / 100 * el.offsetHeight;
-    const x = el.offsetLeft + rc.x / 100 * el.offsetWidth;
-    const fuori = x < scroller.scrollLeft + 20 || x > scroller.scrollLeft + scroller.clientWidth - 20;
-    scroller.scrollTo({ top: Math.max(0, y - scroller.clientHeight / 3),
-                        left: fuori ? Math.max(0, x - scroller.clientWidth / 2) : scroller.scrollLeft });
-  }
-
-  function vaiRisultato(verso) {
-    if (!risultati.length) { cerca(); return; }
-    mostraRisultato((indiceRis + verso + risultati.length) % risultati.length);
-  }
-
-  function apriRicerca() {
-    ricercaRiga.hidden = false;
-    cercaBtn.classList.add('attivo');
-    cercaInput.focus();
-    cercaInput.select();
-  }
-
-  function chiudiRicerca() {
-    tokenRicerca++;
-    ricercaRiga.hidden = true;
-    cercaBtn.classList.remove('attivo');
-    pulisciEvidenziazioni();
-    risultati = []; indiceRis = -1; termineRis = '';
-    cercaConta.textContent = '';
-  }
-
-  cercaBtn.onclick = () => { if (ricercaRiga.hidden) apriRicerca(); else chiudiRicerca(); };
-  document.getElementById('cercaPrec').onclick = () => vaiRisultato(-1);
-  document.getElementById('cercaSucc').onclick = () => vaiRisultato(1);
-  document.getElementById('cercaChiudi').onclick = chiudiRicerca;
-  cercaInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      if (risultati.length && cercaInput.value.trim() === termineRis) vaiRisultato(e.shiftKey ? -1 : 1);
-      else cerca();
-    } else if (e.key === 'Escape') chiudiRicerca();
-  });
-
-  // ---- Menu radiale della bolla ----
-  const icona = (corpo) => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" ' +
-    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + corpo + '</svg>';
-  const OPZIONI = [
-    { nome: 'Documenti', icona: icona('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
-        '<polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>') },
-    { nome: 'Note vocali', icona: icona('<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>' +
-        '<path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>') },
-    { nome: 'Foto', icona: icona('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>' +
-        '<circle cx="12" cy="13" r="4"/>') },
-    { nome: 'Altri', icona: icona('<circle cx="5" cy="12" r="1.6" fill="currentColor"/>' +
-        '<circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>') }
-  ];
-  const ANGOLI = [155, 115, 65, 25];      // gradi, da sinistra a destra lungo l'arco sopra la bolla
-  const RAGGIO_X = 146, RAGGIO_Y = 101;   // ellisse concentrica alla bolla (100x55), piu grande di 46px
-  const radiale = document.getElementById('radiale');
-  let menuAperto = false;
-
-  OPZIONI.forEach((o, i) => {
-    const rad = ANGOLI[i] * Math.PI / 180;
-    const b = document.createElement('button');
-    b.className = 'opz';
-    b.title = o.nome;
-    b.setAttribute('aria-label', o.nome);
-    b.innerHTML = o.icona;
-    b.style.setProperty('--x', (RAGGIO_X * Math.cos(rad)).toFixed(1) + 'px');
-    b.style.setProperty('--y', (-RAGGIO_Y * Math.sin(rad)).toFixed(1) + 'px');
-    b.style.setProperty('--ritardo', (i * 45) + 'ms');
-    b.onclick = () => { console.log('Premuto pulsante ' + o.nome); chiudiMenu(); };
-    radiale.appendChild(b);
-  });
-
-  function impostaMenu(aperto) {
-    menuAperto = aperto;
-    radiale.classList.toggle('aperto', aperto);
-    bolla.classList.toggle('aperta', aperto);
-    bolla.setAttribute('aria-expanded', aperto ? 'true' : 'false');
-  }
-  function apriMenu() { impostaMenu(true); }
-  function chiudiMenu() { impostaMenu(false); }
-
-  scroller.addEventListener('click', () => { if (menuAperto) chiudiMenu(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuAperto) chiudiMenu(); });
-
-  // ---- Menu a tendina dei tre puntini (materie e PDF) ----
-  function bottonePuntini(titolo, onclick) {
-    const b = el('button', 'dots');
-    b.title = titolo;
-    b.setAttribute('aria-label', titolo);
-    b.setAttribute('aria-haspopup', 'menu');
-    b.innerHTML = ICONA_PUNTINI;
-    b.onclick = () => onclick(b);
-    return b;
-  }
-
-  const tendina = document.createElement('div');   // un solo menu, riposizionato sul pulsante cliccato
-  tendina.id = 'tendina';
-  tendina.setAttribute('role', 'menu');
-  tendina.hidden = true;
-  document.body.appendChild(tendina);
-  let tendinaBtn = null;
-
-  function apriTendina(btn, voci) {
-    const stessa = tendinaBtn === btn;
-    chiudiTendina();
-    if (stessa) return;                              // secondo clic sullo stesso pulsante: chiude
-    tendina.innerHTML = '';
-    for (const v of voci) {
-      const b = el('button', 'voce' + (v.pericolo ? ' pericolo' : ''), v.testo, () => { chiudiTendina(); v.azione(); });
-      b.setAttribute('role', 'menuitem');
-      tendina.appendChild(b);
-    }
-    tendina.hidden = false;
-    // sotto il pulsante, allineato al suo bordo destro; se sotto non c'e spazio si apre verso l'alto
-    const r = btn.getBoundingClientRect();
-    const w = tendina.offsetWidth, h = tendina.offsetHeight;
-    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
-    let top = r.bottom + 4;
-    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
-    tendina.style.left = left + 'px';
-    tendina.style.top = top + 'px';
-    btn.classList.add('aperto');
-    tendinaBtn = btn;
-  }
-
-  function chiudiTendina() {
-    tendina.hidden = true;
-    if (tendinaBtn) { tendinaBtn.classList.remove('aperto'); tendinaBtn = null; }
-  }
-
-  document.addEventListener('pointerdown', (e) => {
-    if (!tendina.hidden && !tendina.contains(e.target) && !e.target.closest('.dots')) chiudiTendina();
-  }, true);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tendina.hidden) chiudiTendina(); });
-  document.addEventListener('scroll', chiudiTendina, true);
-  window.addEventListener('resize', chiudiTendina);
-
-  function vociMateria(m) {
-    return [
-      { testo: 'Rinomina', azione: () => apriRinomina(m.nome) },
-      { testo: 'Elimina', pericolo: true, azione: () => eliminaMateria(m) },
-      { testo: 'Cambia colore', azione: () => console.log('Premuto tasto Cambia colore (' + m.nome + ')') },
-      { testo: 'Condividi', azione: () => console.log('Premuto tasto Condividi (' + m.nome + ')') }
-    ];
-  }
-
-  function vociPdf(materia, f) {
-    return [
-      { testo: 'Rinomina', azione: () => apriRinominaPdf(f) },
-      { testo: 'Elimina', pericolo: true, azione: () => eliminaPdf(materia, f) },
-      { testo: 'Condividi', azione: () => console.log('Premuto tasto Condividi (' + nomeSenzaEstensione(f) + ')') }
-    ];
-  }
-
-  async function inviaElimina(url, corpo) {
-    try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                   body: JSON.stringify(corpo) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { alert(d.errore || 'Eliminazione non riuscita'); await carica(); return false; }
-      return true;
-    } catch (e) {
-      alert('Server non raggiungibile');
-      return false;
-    }
-  }
-
-  async function eliminaMateria(m) {
-    const n = m.file.length;
-    const pdf = n === 0 ? 'La cartella non contiene PDF.' : n === 1 ? 'Verra eliminato anche 1 PDF.' : 'Verranno eliminati anche ' + n + ' PDF.';
-    if (!confirm('Eliminare la materia "' + m.nome + '"?\n\nLa cartella e tutto il suo contenuto verranno cancellati dal disco. ' +
-                 pdf + '\nL\'operazione non si puo annullare.')) return;
-    if (!await inviaElimina('/api/materie/elimina', { nome: m.nome })) return;
-    if (aperto.m === m.nome) chiudiPdf();
-    if (selezionata === m.nome) selezionata = null;
-    rinominando = null;
-    rinominandoPdf = null;
-    await carica();
-  }
-
-  async function eliminaPdf(materia, f) {
-    if (!confirm('Eliminare il PDF "' + nomeSenzaEstensione(f) + '"?\n\nIl file verra cancellato dal disco e l\'operazione non si puo annullare.')) return;
-    if (!await inviaElimina('/api/pdf/elimina', { materia, nome: f })) return;
-    if (aperto.m === materia && aperto.f === f) chiudiPdf();
-    rinominandoPdf = null;
-    await carica();
-  }
-
-  // ---- Riordino con il trascinamento (materie e PDF) ----
-  // Si trascina una riga col mouse: le righe che cambierebbero posto scorrono subito su o giu per fare spazio,
-  // al rilascio la riga si assesta nel suo posto e l'ordine viene salvato.
-  function bloccaClick() {   // dopo un trascinamento il browser genera un clic: va ignorato
-    const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
-    document.addEventListener('click', stop, { capture: true, once: true });
-    setTimeout(() => document.removeEventListener('click', stop, true), 80);
-  }
-
-  function abilitaTrascinamento(nav, onOrdine) {
-    let occupato = false;   // true durante l'animazione finale del rilascio
-    nav.addEventListener('pointerdown', (down) => {
-      if (occupato || down.button !== 0 || down.pointerType === 'touch') return;
-      const riga = down.target.closest('.riga');
-      if (!riga || down.target.closest('.dots')) return;
-      const y0 = down.clientY;
-      let trascina = false, tutte = [], rects = [], da = 0, indice = 0;
-      let passo = 0, centroOrig = 0, minDy = 0, maxDy = 0;
-
-      function muovi(e) {
-        if (!trascina) {
-          if (Math.abs(e.clientY - y0) < 5) return;       // sotto i 5px e ancora un clic
-          // inizio: si memorizzano le posizioni originali di tutte le righe
-          tutte = [...nav.querySelectorAll(':scope > .riga')];
-          rects = tutte.map(r => r.getBoundingClientRect());
-          da = tutte.indexOf(riga);
-          indice = da;
-          const gap = parseFloat(getComputedStyle(nav).rowGap) || 0;
-          passo = rects[da].height + gap;                 // spazio occupato dalla riga trascinata
-          centroOrig = rects[da].top + rects[da].height / 2;
-          minDy = rects[0].top - rects[da].top;           // la riga resta dentro l'elenco
-          maxDy = rects[tutte.length - 1].bottom - rects[da].bottom;
-          trascina = true;
-          riga.classList.add('trascinata');
-          document.body.classList.add('trascinando');
-        }
-        const grezzo = e.clientY - y0;
-        const dy = Math.min(maxDy, Math.max(minDy, grezzo));   // la riga visibile resta dentro l'elenco...
-        riga.style.transform = 'translateY(' + dy + 'px)';
-        // ...ma la posizione si calcola sul movimento reale, cosi si arriva anche in cima e in fondo
-        const centro = centroOrig + grezzo;
-        let a = 0;
-        tutte.forEach((r, i) => { if (i !== da && rects[i].top + rects[i].height / 2 < centro) a++; });
-        indice = a;
-        // le righe comprese tra la vecchia e la nuova posizione scorrono di un posto
-        tutte.forEach((r, i) => {
-          if (i === da) return;
-          const s = (a > da && i > da && i <= a) ? -passo
-                  : (a < da && i >= a && i < da) ? passo : 0;
-          r.style.transform = s ? 'translateY(' + s + 'px)' : '';
-        });
-      }
-
-      function scollega() {
-        document.removeEventListener('pointermove', muovi);
-        document.removeEventListener('pointerup', rilascia);
-        document.removeEventListener('pointercancel', annulla);
-      }
-      function pulisci() {
-        scollega();
-        nav.querySelectorAll(':scope > .riga').forEach(r => {
-          r.style.transform = ''; r.style.transition = ''; r.classList.remove('trascinata');
-        });
-        document.body.classList.remove('trascinando');
-      }
-      function annulla() { const era = trascina; pulisci(); if (era) bloccaClick(); }
-      function rilascia() {
-        if (!trascina) { pulisci(); return; }
-        scollega();
-        bloccaClick();
-        occupato = true;
-        const nomi = tutte.filter(r => r !== riga).map(r => r.dataset.nome);
-        nomi.splice(indice, 0, riga.dataset.nome);
-        // la riga trascinata scivola nel posto che le altre hanno lasciato libero
-        const finale = indice > da ? rects[indice].bottom - rects[da].bottom
-                     : indice < da ? rects[indice].top - rects[da].top : 0;
-        riga.style.transition = 'transform .16s ease';
-        riga.style.transform = 'translateY(' + finale + 'px)';
-        setTimeout(() => {
-          const cambiato = indice !== da;
-          pulisci();
-          occupato = false;
-          if (cambiato) onOrdine(nomi);
-        }, 170);
-      }
-
-      document.addEventListener('pointermove', muovi);
-      document.addEventListener('pointerup', rilascia);
-      document.addEventListener('pointercancel', annulla);
-    });
-  }
-
-  async function inviaOrdine(url, corpo) {
-    try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                   body: JSON.stringify(corpo) });
-      if (!r.ok) throw new Error();
-    } catch (e) {
-      await carica();   // se il salvataggio fallisce si torna all'ordine presente sul disco
-    }
-  }
-
-  abilitaTrascinamento(materieNav, (nomi) => {
-    materie.sort((a, b) => nomi.indexOf(a.nome) - nomi.indexOf(b.nome));
-    render();
-    inviaOrdine('/api/materie/ordine', { ordine: nomi });
-  });
-
-  abilitaTrascinamento(pdfNav, (nomi) => {
-    const m = materie.find(x => x.nome === selezionata);
-    if (!m) return;
-    m.file.sort((a, b) => nomi.indexOf(a) - nomi.indexOf(b));
-    render();
-    inviaOrdine('/api/pdf/ordine', { materia: m.nome, ordine: nomi });
-  });
-
-  // Chiude il PDF aperto: sparisce dalla vista principale (insieme al pulsante a ellisse)
-  function chiudiPdf() {
-    rinominando = null;
-    rinominandoPdf = null;
-    aperto = { m: null, f: null };
-    nascondiPdf();
-    render();
-  }
-
-  async function carica() {
-    try {
-      materie = await (await fetch('/api/materie')).json();
-    } catch (e) {
-      materie = [];
-    }
-    if (!materie.some(x => x.nome === selezionata)) selezionata = null;
-    render();
-  }
-
-  // Click su uno spazio vuoto della barra delle materie: deseleziona la materia
-  materieAside.addEventListener('click', (e) => {
-    if (!e.target.closest('button, input')) deseleziona();
-  });
-
-  // Click su uno spazio vuoto della barra dei PDF: chiude il PDF aperto
-  pdfbar.addEventListener('click', (e) => {
-    if (!e.target.closest('button, input')) chiudiPdf();
-  });
-
-  // Aggiunta di una nuova materia (crea la cartella dentro "pdf")
-  const nuova = document.getElementById('nuova');
-  const nuovaNome = document.getElementById('nuovaNome');
-  const nuovaErr = document.getElementById('nuovaErr');
-
-  function apriNuova() {
-    nuova.hidden = false;
-    nuovaErr.textContent = '';
-    nuovaNome.focus();
-    nuova.scrollIntoView({ block: 'nearest' });
-  }
-
-  function chiudiNuova() {
-    nuova.hidden = true;
-    nuovaNome.value = '';
-    nuovaErr.textContent = '';
-  }
-
-  async function creaMateria() {
-    const nome = nuovaNome.value.trim();
-    if (!nome) { nuovaErr.textContent = 'Inserisci un nome'; return; }
-    try {
-      const r = await fetch('/api/materie', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome })
-      });
-      const d = await r.json();
-      if (!r.ok) { nuovaErr.textContent = d.errore || 'Errore'; return; }
-      chiudiNuova();
-      await carica();
-    } catch (e) {
-      nuovaErr.textContent = 'Server non raggiungibile';
-    }
-  }
-
-  document.getElementById('aggiungi').onclick = apriNuova;
-  nuovaNome.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') creaMateria();
-    else if (e.key === 'Escape') chiudiNuova();
-  });
-  bolla.onclick = () => {
-    console.log('Premuto pulsante bolla +');
-    if (menuAperto) chiudiMenu(); else apriMenu();
-  };
-
-  carica();
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
