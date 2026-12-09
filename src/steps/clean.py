@@ -6,12 +6,14 @@ import re
 from ..config import Config
 from ..context import Context
 from ..models import Block, Note, Segment
+from ..utils.clean_text import pulisci_blocco
 
 _FILLERS = re.compile(r"\b(?:ehm+|uhm+|eh+|mmm+|ehh+)\b[,.]?\s*", re.I)
 _REPEAT = re.compile(r"\b([^\W\d_]+)(\s+\1\b)+", re.I)
 
 
 def clean_text(raw: str) -> str:
+    """Pulizia leggera (quella di prima). Serve anche a misurare quanto testo è stato tolto."""
     t = _FILLERS.sub("", raw)
     t = _REPEAT.sub(r"\1", t)
     t = re.sub(r"\s+", " ", t).strip()
@@ -24,9 +26,11 @@ def clean_text(raw: str) -> str:
     return t
 
 
-def _needs_rewrite(raw: str, text: str, cfg: Config) -> bool:
-    removed = 1 - len(text) / max(len(raw), 1)
-    sentences = [s for s in re.split(r"[.!?]+", text) if s.strip()]
+def _needs_rewrite(raw: str, light: str, cfg: Config) -> bool:
+    # Si misura sul testo con pulizia leggera: la pulizia forte toglie molto di proposito
+    # (riempitivi, ripetizioni) e non deve far scattare riscritture inutili.
+    removed = 1 - len(light) / max(len(raw), 1)
+    sentences = [s for s in re.split(r"[.!?]+", light) if s.strip()]
     longest = max((len(s.split()) for s in sentences), default=0)
     return removed > cfg.max_removed_ratio or longest > cfg.long_sentence_words
 
@@ -52,11 +56,16 @@ def build_blocks(segments: list[Segment], cfg: Config) -> list[Block]:
         groups.append(cur)
 
     blocks = []
-    for n, g in enumerate(groups, start=1):
+    n = 0
+    for g in groups:
         raw = " ".join(s.text.strip() for s in g)
-        text = clean_text(raw)
+        light = clean_text(raw)
+        text = pulisci_blocco(light)
+        if not text:  # il blocco era solo riempitivo
+            continue
+        n += 1
         blocks.append(Block(id=f"b{n:03d}", start=g[0].start, end=g[-1].end, raw=raw, text=text,
-                            needs_rewrite=_needs_rewrite(raw, text, cfg)))
+                            needs_rewrite=_needs_rewrite(raw, light, cfg)))
     return blocks
 
 

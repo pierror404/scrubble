@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["pydantic>=2", "numpy"]
 
 [project.optional-dependencies]
-real = ["faster-whisper", "sentence-transformers", "ollama", "pymupdf", "typst"]
+real = ["faster-whisper", "av>=11,<19", "sentence-transformers", "ollama", "pymupdf", "typst"]
 dev = ["pytest"]
 
 [project.scripts]

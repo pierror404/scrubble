@@ -8,7 +8,7 @@ typst_backend = "typst"                 # typst | fake
 language = "it"
 asr_model = "large-v3-turbo"
 embed_model = "BAAI/bge-m3"
-llm_model = "qwen3:4b"                  # controlla i nomi con: ollama list | llm_model = "gemma4:e4b"
+llm_model = "gemma4:e4b"                  # controlla i nomi con: ollama list | llm_model = "gemma4:e4b"
 ollama_host = "http://localhost:11434"
 llm_num_ctx = 8192
 
@@ -36,8 +36,8 @@ fallback_section_blocks = 8
 # Controllo
 min_support = 0.5
 
-# Libro (la cartella del template, copiata in book_dir)
+# Libro: book_dir indica il template sorgente, copiato nella cartella output di ogni lezione.
 book_dir = "templates"
 book_main = "index.typ"
-book_title = ""      # se vuoto, functions.typ non viene toccato
-book_subject = ""
+book_title = ""      # legacy: il render usa il titolo della lezione
+book_subject = ""    # legacy: il render usa "mock"

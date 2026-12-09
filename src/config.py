@@ -16,7 +16,7 @@ class Config:
     language: str = "it"
     asr_model: str = "large-v3-turbo"
     embed_model: str = "BAAI/bge-m3"
-    llm_model: str = "qwen3:4b"
+    llm_model: str = "gemma4:e4b"
     ollama_host: str = "http://localhost:11434"
     llm_num_ctx: int = 8192
 
@@ -39,10 +39,10 @@ class Config:
 
     min_support: float = 0.5
 
-    book_dir: str = "data/libro"      # copia del template: index.typ, functions.typ, lessons/...
+    book_dir: str = "data/libro"      # template sorgente, copiato nella cartella output della lezione
     book_main: str = "index.typ"      # file da compilare
-    book_title: str = ""              # scritto in functions.typ (#let title)
-    book_subject: str = ""            # scritto in functions.typ (#let subject)
+    book_title: str = ""              # legacy: il render usa il titolo della lezione
+    book_subject: str = ""            # legacy: il render usa "mock"
 
 
 def load_config(path: str | Path | None = None, fake: bool = False) -> Config:
