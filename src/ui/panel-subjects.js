@@ -16,7 +16,7 @@ const nuovaErr = document.getElementById('nuovaErr');
 export function renderMaterie() {
   materieNav.innerHTML = '';
   if (!state.materie.length) {
-    materieNav.appendChild(el('div', 'vuoto-lista', 'Nessuna materia: crea delle cartelle dentro "pdf".'));
+    materieNav.appendChild(el('div', 'vuoto-lista', 'Nessuna materia: premi + per crearne una.'));
     return;
   }
   for (const m of state.materie) {

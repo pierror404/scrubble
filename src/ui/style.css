@@ -1265,6 +1265,32 @@ main {
   text-transform: uppercase;
   color: var(--grigio-etichetta);
 }
+.aiuto {
+  margin: 0;
+  color: var(--grigio);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.generazione {
+  padding: 14px 16px;
+  border: var(--bordo);
+  border-radius: var(--raggio);
+  background: #fff;
+}
+.generazione progress {
+  width: 100%;
+  accent-color: var(--menta);
+}
+.generazione p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.errore-bozza {
+  color: var(--rosso);
+  font-weight: 700;
+  line-height: 1.5;
+}
 #bozzaNome,
 #bozzaMateria {
   min-height: 44px;

@@ -1,19 +1,10 @@
-"""
-Lettore PDF per materie, in locale.
+"""Interfaccia locale per generare e consultare i capitoli delle lezioni.
 
-Uso:   python3 app.py
-
-Struttura delle cartelle (accanto a questo file):
-    pdf/
-      Matematica/
-        dispensa1.pdf
-        esercizi.pdf
-      Storia/
-        riassunto.pdf
-
-Ogni sottocartella di "pdf" diventa una materia nella sidebar.
+Avvio diretto: ``python -m src.ui.app``. Su Windows si può usare ``avvia-ui.bat``.
 """
 import json
+import re
+import secrets
 import shutil
 import sys
 import threading
@@ -22,12 +13,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-import bozze
-
 BASE = Path(__file__).parent.resolve()
+PROJECT_ROOT = BASE.parents[1]
+if __package__:
+    from . import bozze
+    from ..config import load_config
+    from ..context import Lesson
+    from ..pipeline import STEP_NAMES, run_pipeline
+else:
+    sys.path.insert(0, str(PROJECT_ROOT))
+    import bozze
+    from src.config import load_config
+    from src.context import Lesson
+    from src.pipeline import STEP_NAMES, run_pipeline
+
 PDF_DIR = BASE / "pdf"
+LESSONS_DIR = PROJECT_ROOT / "data" / "lezioni"
+CONFIG_FILE = PROJECT_ROOT / "config" / "default.toml"
 HOST = "127.0.0.1"
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+PORT = 8000
 
 INDEX_FILE = BASE / "index.html"
 # File statici serviti in automatico: basta mettere un file con una di queste estensioni nella cartella
@@ -38,6 +42,174 @@ TIPI_STATICI = {
     ".css": "text/css; charset=utf-8",
     ".woff2": "font/woff2",  # i caratteri in fonts/, caricati da style.css senza passare da internet
 }
+AUDIO_EXT = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac"}
+NOTE_EXT = {".md", ".txt"}
+GENERATION_ID = re.compile(r"^[0-9a-f]{16}$")
+MODULE_PATH = re.compile(r"""(['"])(\.\.?/[^'"]+\.(?:js|mjs))\1""")
+ASSET_VERSION = secrets.token_hex(8)
+JOBS: dict[str, dict] = {}
+ACTIVE_JOBS: dict[tuple[str, str], str] = {}
+JOBS_LOCK = threading.Lock()
+
+
+def _draft_source_files(materia: str, draft_id: str) -> dict:
+    cartella = (PDF_DIR / materia).resolve()
+    if not materia or cartella.parent != PDF_DIR or not cartella.is_dir():
+        raise ValueError("Materia non trovata")
+    draft = next((b for b in bozze.elenca(cartella) if b["id"] == draft_id), None)
+    if draft is None:
+        raise ValueError("Bozza non trovata")
+
+    files_dir = (cartella / bozze.NOME_CARTELLA / draft_id / "files").resolve()
+    if files_dir.parent != (cartella / bozze.NOME_CARTELLA / draft_id).resolve():
+        raise ValueError("Bozza non valida")
+    sources = []
+    for f in draft["files"]:
+        if not f["presente"]:
+            raise ValueError(f'Il file "{f["nome"]}" non è disponibile: ricaricalo')
+        source = (files_dir / f["chiave"]).resolve()
+        if source.parent != files_dir or not source.is_file():
+            raise ValueError(f'Il file "{f["nome"]}" non è disponibile: ricaricalo')
+        sources.append((f["nome"], source))
+    if not sources:
+        raise ValueError("Aggiungi una registrazione audio o un PDF di slide; gli appunti sono facoltativi")
+
+    audio = [(name, path) for name, path in sources if path.suffix.lower() in AUDIO_EXT]
+    slides = [(name, path) for name, path in sources if path.suffix.lower() == ".pdf"]
+    notes = [(name, path) for name, path in sources if path.suffix.lower() in NOTE_EXT]
+    unsupported = [name for name, path in sources
+                   if path.suffix.lower() not in AUDIO_EXT | NOTE_EXT | {".pdf"}]
+    if unsupported:
+        raise ValueError("Formato non supportato: " + ", ".join(unsupported))
+    if len(audio) > 1:
+        raise ValueError("Per ogni lezione puoi caricare una sola registrazione audio")
+    if len(slides) > 1:
+        raise ValueError("Per ogni lezione puoi caricare un solo PDF di slide")
+    if not audio and not slides:
+        raise ValueError("Per generare il capitolo serve una registrazione audio o un PDF di slide")
+    return {"audio": audio, "slides": slides, "notes": notes}
+
+
+def _set_job(job_id: str, **updates) -> None:
+    with JOBS_LOCK:
+        if job_id in JOBS:
+            JOBS[job_id].update(updates)
+
+
+def _version_modules(source: str) -> str:
+    return MODULE_PATH.sub(
+        lambda match: f"{match.group(1)}{match.group(2)}?v={ASSET_VERSION}{match.group(1)}",
+        source,
+    )
+
+
+def _run_generation(job_id: str, materia: str, draft_id: str) -> None:
+    try:
+        with JOBS_LOCK:
+            job = JOBS[job_id]
+            job.update(state="running", step="", i=0, n=len(STEP_NAMES))
+            nome = job["nome"]
+
+        groups = _draft_source_files(materia, draft_id)
+        lesson_root = LESSONS_DIR / f"ui-{draft_id}"
+        marker = lesson_root / ".ui-draft"
+        retry = lesson_root.exists()
+        if retry:
+            if not marker.is_file() or marker.read_text(encoding="utf-8") != draft_id:
+                raise FileExistsError("La cartella di questa lezione esiste già")
+        else:
+            lesson_root.mkdir(parents=True)
+            marker.write_text(draft_id, encoding="utf-8")
+        lesson = Lesson(lesson_root)
+        lesson.ensure()
+        for kind, entries in groups.items():
+            for index, (_, source) in enumerate(entries, start=1):
+                suffix = source.suffix.lower()
+                if kind == "audio":
+                    target_name = f"registrazione{suffix}"
+                elif kind == "slides":
+                    target_name = f"slide{suffix}"
+                else:
+                    target_name = f"appunti-{index:02d}{suffix}"
+                shutil.copy2(source, lesson.input_dir / target_name)
+        (lesson.input_dir / "lesson.toml").write_text(
+            "title = " + json.dumps(nome, ensure_ascii=False) + "\n"
+            "header = " + json.dumps(nome, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+        cfg = load_config(CONFIG_FILE)
+        template = Path(cfg.book_dir)
+        cfg.book_dir = str(template if template.is_absolute() else PROJECT_ROOT / template)
+        cfg.book_subject = materia
+
+        def progress(step: str, _step_state: str, i: int, n: int) -> None:
+            _set_job(job_id, state="running", step=step, i=i, n=n)
+
+        run_pipeline(lesson, cfg, force=retry, on_progress=progress)
+        generated_pdf = lesson.out_dir / "libro.pdf"
+        if not generated_pdf.is_file():
+            raise FileNotFoundError("La pipeline è terminata ma non ha prodotto il PDF")
+
+        target_dir = (PDF_DIR / materia).resolve()
+        if target_dir.parent != PDF_DIR or not target_dir.is_dir():
+            raise ValueError("La materia non è più disponibile")
+        target = target_dir / f"{nome}.pdf"
+        created_target = False
+        try:
+            with target.open("xb") as destination:
+                created_target = True
+                with generated_pdf.open("rb") as source:
+                    shutil.copyfileobj(source, destination)
+        except FileExistsError:
+            raise FileExistsError(f'Esiste già un PDF chiamato "{nome}.pdf" in questa materia')
+        except OSError:
+            if created_target:
+                target.unlink(missing_ok=True)
+            raise
+
+        try:
+            bozze.elimina(PDF_DIR, materia, draft_id)
+        except (OSError, bozze.ErroreBozza):
+            target.unlink(missing_ok=True)
+            raise
+        _set_job(job_id, state="done", step="render", i=len(STEP_NAMES), n=len(STEP_NAMES),
+                 pdf=target.name, error="")
+    except Exception as e:
+        _set_job(job_id, state="error", error=str(e) or e.__class__.__name__)
+    finally:
+        with JOBS_LOCK:
+            key = (materia, draft_id)
+            if ACTIVE_JOBS.get(key) == job_id:
+                ACTIVE_JOBS.pop(key, None)
+
+
+def start_generation(materia: str, draft_id: str) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{8}", draft_id or ""):
+        raise ValueError("Bozza non trovata")
+    _draft_source_files(materia, draft_id)
+    cartella = (PDF_DIR / materia).resolve()
+    draft = next(b for b in bozze.elenca(cartella) if b["id"] == draft_id)
+    nome = str(draft["nome"]).strip()
+    errore = valida_nome(nome)
+    if errore:
+        raise ValueError(errore)
+    if (cartella / f"{nome}.pdf").exists():
+        raise FileExistsError(f'Esiste già un PDF chiamato "{nome}.pdf" in questa materia')
+
+    key = (materia, draft_id)
+    with JOBS_LOCK:
+        existing_id = ACTIVE_JOBS.get(key)
+        if existing_id:
+            return {"id": existing_id}
+        job_id = secrets.token_hex(8)
+        JOBS[job_id] = {
+            "id": job_id, "state": "queued", "step": "", "i": 0, "n": len(STEP_NAMES),
+            "error": "", "pdf": "", "nome": nome,
+        }
+        ACTIVE_JOBS[key] = job_id
+    threading.Thread(target=_run_generation, args=(job_id, materia, draft_id), daemon=True).start()
+    return {"id": job_id}
 
 
 def file_statico(path):
@@ -210,10 +382,27 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
 
+        if path.startswith("/api/generazioni/"):
+            job_id = path.removeprefix("/api/generazioni/")
+            if not GENERATION_ID.fullmatch(job_id):
+                return self._json(404, {"errore": "Elaborazione non trovata"})
+            with JOBS_LOCK:
+                job = JOBS.get(job_id)
+                result = dict(job) if job else None
+            if result is None:
+                return self._json(404, {"errore": "Elaborazione non trovata"})
+            result.pop("nome", None)
+            body = json.dumps(result).encode("utf-8")
+            return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
+
         if path == "/":
             if not INDEX_FILE.is_file():
                 return self._send(500, b"File index.html mancante", "text/plain; charset=utf-8")
-            return self._send(200, INDEX_FILE.read_bytes(), "text/html; charset=utf-8")
+            html = INDEX_FILE.read_text(encoding="utf-8")
+            html = html.replace('href="style.css"', f'href="style.css?v={ASSET_VERSION}"')
+            html = html.replace('src="app.js"', f'src="app.js?v={ASSET_VERSION}"')
+            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8",
+                              {"Cache-Control": "no-store"})
 
         if path == "/api/materie":
             body = json.dumps(scan()).encode("utf-8")
@@ -223,7 +412,11 @@ class Handler(BaseHTTPRequestHandler):
         if tipo:
             file = file_statico(path)
             if file:
-                return self._send(200, file.read_bytes(), tipo, {"Cache-Control": "max-age=86400"})
+                body = file.read_bytes()
+                if Path(path).suffix.lower() in {".js", ".mjs"}:
+                    body = _version_modules(body.decode("utf-8")).encode("utf-8")
+                cache = "no-store" if Path(path).suffix.lower() in {".js", ".css"} else "max-age=86400"
+                return self._send(200, body, tipo, {"Cache-Control": cache})
 
         if path.startswith("/pdf/"):
             parts = unquote(path[len("/pdf/"):]).split("/")
@@ -249,7 +442,8 @@ class Handler(BaseHTTPRequestHandler):
         if route not in ("/api/materie", "/api/materie/rinomina", "/api/pdf/rinomina",
                          "/api/materie/ordine", "/api/pdf/ordine",
                          "/api/materie/elimina", "/api/pdf/elimina",
-                         "/api/bozze/salva", "/api/bozze/elimina", "/api/bozze/file"):
+                         "/api/bozze/salva", "/api/bozze/elimina", "/api/bozze/file",
+                         "/api/bozze/genera"):
             return self._send(404, b"Non trovato", "text/plain; charset=utf-8")
         if route == "/api/bozze/file":                 # file grezzo (non JSON): si legge a blocchi
             return self._bozza_file(parse_qs(parsed.query))
@@ -279,6 +473,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._bozza_salva(data)
         if route == "/api/bozze/elimina":
             return self._bozza_elimina(materia, str(data.get("id", "")))
+        if route == "/api/bozze/genera":
+            try:
+                return self._json(202, start_generation(materia, str(data.get("id", ""))))
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+            except FileExistsError as e:
+                return self._json(409, {"errore": str(e)})
 
         errore = valida_nome(nome)
         if errore:
@@ -435,8 +636,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ensure_sample_data()
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
-    url = f"http://{HOST}:{PORT}"
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else PORT
+    server = ThreadingHTTPServer((HOST, port), Handler)
+    url = f"http://{HOST}:{port}/?v={ASSET_VERSION}"
     print(f"App avviata su {url}  (Ctrl+C per fermarla)")
     threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

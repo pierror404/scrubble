@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Le mie materie</title>
+<title>Scrubble · Lezioni</title>
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -68,7 +68,7 @@
           <span class="passo-freccia" aria-hidden="true">&rarr;</span>
           <span class="passo passo-bianca">2 · PDF</span>
           <span class="passo-freccia" aria-hidden="true">&rarr;</span>
-          <span class="passo passo-lilla">3 · Riassunto</span>
+          <span class="passo passo-lilla">3 · Capitolo</span>
         </div>
       </div>
       <span class="stella" aria-hidden="true"></span>
@@ -81,13 +81,13 @@
     <div id="bozza" hidden>
       <div class="scheda">
         <div class="finestrella-barra">
-          <span class="finestrella-titolo">Nuovo riassunto</span>
+          <span class="finestrella-titolo">Nuova lezione</span>
           <span class="finestrella-pallini" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         <div class="scheda-corpo">
           <div class="campo">
-            <label for="bozzaNome">Nome del PDF</label>
-            <input id="bozzaNome" type="text" maxlength="200" placeholder="Nome del PDF che verrà generato" autocomplete="off">
+            <label for="bozzaNome">Titolo della lezione</label>
+            <input id="bozzaNome" type="text" maxlength="100" placeholder="Titolo del capitolo e del PDF" autocomplete="off">
           </div>
           <div class="campo">
             <label for="bozzaMateria">Materia</label>
@@ -95,20 +95,27 @@
           </div>
           <div class="campo">
             <span class="campo-titolo">File scelti</span>
+            <button class="tb" id="bozzaAggiungiFile" type="button">Aggiungi materiali</button>
             <div class="carte" id="bozzaCarte"></div>
           </div>
           <div class="campo">
-            <span class="campo-titolo">Opzioni</span>
-            <div id="bozzaOpzioni"></div>
+            <span class="campo-titolo">Materiali</span>
+            <p class="aiuto">Per generare il capitolo serve una registrazione audio oppure un PDF di slide. Puoi aggiungerli insieme o uno alla volta, e allegare appunti .md o .txt. È supportato un solo audio e un solo PDF di slide per lezione.</p>
+          </div>
+          <div id="generazione" class="generazione" role="status" aria-live="polite" hidden>
+            <progress id="generazioneProgresso" max="7" value="0"></progress>
+            <p id="generazioneTesto"></p>
+          </div>
+          <div id="bozzaErrore" class="errore-bozza" role="alert" hidden>
           </div>
           <div class="azioni">
             <button class="tb tb-pericolo" id="bozzaElimina">Elimina bozza</button>
-            <button class="tb tb-primario" id="bozzaGenera">Genera</button>
+            <button class="tb tb-primario" id="bozzaGenera">Genera PDF</button>
           </div>
         </div>
       </div>
     </div>
-    <input type="file" id="fileScelta" multiple hidden>
+    <input type="file" id="fileScelta" accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,.pdf,.md,.txt" multiple hidden>
     <div class="radiale centrata" id="radiale"></div>
     <button class="bolla centrata" id="bolla" aria-label="Aggiungi" aria-expanded="false">
       <!-- un wrapper per ogni trasformazione: entrata, galleggiamento e ingrandimento al passaggio

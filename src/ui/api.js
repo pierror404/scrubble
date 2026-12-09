@@ -52,6 +52,26 @@ async function postJson(url, corpo) {
   return d;
 }
 
+export async function avviaGenerazione(materia, id) {
+  return postJson('/api/bozze/genera', { materia, id });
+}
+
+export async function statoGenerazione(id) {
+  let r;
+  try {
+    r = await fetch('/api/generazioni/' + encodeURIComponent(id));
+  } catch (e) {
+    throw new Error('Server non raggiungibile');
+  }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const errore = new Error(d.errore || 'Impossibile leggere lo stato dell’elaborazione');
+    errore.status = r.status;
+    throw errore;
+  }
+  return d;
+}
+
 // Salva la bozza sul server: prima i dati, poi i file non ancora presenti. Se qualcosa non va lancia un errore.
 export async function salvaBozza(b) {
   // un file che non e piu sul disco del server ne in memoria non si puo recuperare: si toglie dalla bozza
