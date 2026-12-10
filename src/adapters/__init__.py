@@ -48,5 +48,7 @@ def build_adapters(cfg: Config) -> Adapters:
     embedder = fake.FakeEmbedder() if cfg.embed_backend == "fake" else real.SentenceTransformerEmbedder(cfg.embed_model)
     llm = fake.FakeLLM() if cfg.llm_backend == "fake" else real.OllamaLLM(cfg.llm_model, cfg.ollama_host, cfg.llm_num_ctx)
     checker = fake.FakeChecker() if cfg.checker_backend == "fake" else real.LLMChecker(llm)
-    typst = fake.FakeTypst() if cfg.typst_backend == "fake" else real.TypstCLI()
+    typst = fake.FakeTypst() if cfg.typst_backend == "fake" else real.TypstCLI(
+        ignore_system_fonts=getattr(cfg, "typst_ignore_system_fonts", False)
+    )
     return Adapters(asr, embedder, llm, checker, typst)

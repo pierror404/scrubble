@@ -1,4 +1,5 @@
-import { emit } from './state.js';
+import { state, emit } from './state.js';
+import { apriEditorTypst, apriGestioneImmagini, apriAggiungiMateriale } from './modifica-pdf.js';
 
 const scroller = document.getElementById('scroller');
 const pagine = document.getElementById('pagine');
@@ -468,8 +469,15 @@ OPZIONI.forEach((o, i) => {
   b.style.setProperty('--y', (-RAGGIO * Math.sin(rad)).toFixed(1) + 'px');
   b.style.setProperty('--ritardo', (i * 60) + 'ms');
   b.onclick = () => {
-    console.log('Premuto pulsante ' + o.nome);
     chiudiMenu();
+    if (o.nome === 'Modifica testo')
+      apriEditorTypst();
+    else if (o.nome === 'Aggiungi/Rimuovi foto')
+      apriGestioneImmagini();
+    else if (o.nome === 'Aggiungi materiale')
+      apriAggiungiMateriale();
+    else
+      console.log('Premuto pulsante ' + o.nome);
   };
   radiale.appendChild(b);
 });
@@ -551,3 +559,11 @@ bolla.onclick = () => {
   else
     apriMenu();
 };
+
+// Ricarica il PDF attualmente aperto nella pagina principale (serve dopo una modifica salvata)
+export function ricaricaPdfAttuale() {
+  if (state.aperto.m && state.aperto.f) {
+    mostraPdf('/pdf/' + encodeURIComponent(state.aperto.m) + '/' + encodeURIComponent(state.aperto.f));
+  }
+}
+window.ricaricaPdfAttuale = ricaricaPdfAttuale;

@@ -164,13 +164,29 @@ class LLMChecker:
 
 # ---- Typst --------------------------------------------------------------
 class TypstCLI:
-    def __init__(self, binary: str = "typst"):
+    def __init__(self, binary: str = "typst", ignore_system_fonts: bool = False):
         self.binary = binary
+        self.ignore_system_fonts = ignore_system_fonts
+        self._typst_lib = None  # cache: True se la libreria Python è disponibile
+
+    def _use_typst_lib(self):
+        if self._typst_lib is None:
+            try:
+                import typst
+                self._typst_lib = typst
+            except ImportError:
+                self._typst_lib = False
+        return self._typst_lib
 
     def compile(self, src: Path, out: Path) -> None:
-        if shutil.which(self.binary):
-            subprocess.run([self.binary, "compile", str(src), str(out)], check=True)
+        lib = self._use_typst_lib()
+        if lib:
+            # Libreria Python: più veloce, niente overhead di avvio processo esterno
+            lib.compile(str(src), output=str(out))
+        elif shutil.which(self.binary):
+            cmd = [self.binary, "compile", str(src), str(out)]
+            if self.ignore_system_fonts:
+                cmd.insert(1, "--ignore-system-fonts")
+            subprocess.run(cmd, check=True)
         else:
-            import typst  # pip install typst
-
-            typst.compile(str(src), output=str(out))
+            raise RuntimeError("typst non disponibile: installa typst o pip install typst")

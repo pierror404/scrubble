@@ -4,6 +4,7 @@ embed_backend = "sentence-transformers" # sentence-transformers | fake
 llm_backend = "ollama"                  # ollama | fake
 checker_backend = "llm"                 # llm | fake
 typst_backend = "typst"                 # typst | fake
+typst_ignore_system_fonts = false       # ignora font di sistema (più veloce, ma potrebbe mancare qualche font)
 
 language = "it"
 asr_model = "large-v3-turbo"

@@ -3,11 +3,14 @@
 Avvio diretto: ``python -m src.ui.app``. Su Windows si può usare ``avvia-ui.bat``.
 """
 import json
+import mimetypes
+import os
 import re
 import secrets
 import shutil
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,14 +20,16 @@ BASE = Path(__file__).parent.resolve()
 PROJECT_ROOT = BASE.parents[1]
 if __package__:
     from . import bozze
+    from ..adapters import build_adapters
     from ..config import load_config
-    from ..context import Lesson
+    from ..context import Context, Lesson
     from ..pipeline import STEP_NAMES, run_pipeline
 else:
     sys.path.insert(0, str(PROJECT_ROOT))
     import bozze
+    from src.adapters import build_adapters
     from src.config import load_config
-    from src.context import Lesson
+    from src.context import Context, Lesson
     from src.pipeline import STEP_NAMES, run_pipeline
 
 PDF_DIR = BASE / "pdf"
@@ -173,6 +178,23 @@ def _run_generation(job_id: str, materia: str, draft_id: str) -> None:
         except (OSError, bozze.ErroreBozza):
             target.unlink(missing_ok=True)
             raise
+
+        # ---- Metadati per permettere modifiche successive al PDF già generato ----
+        meta = {
+            "draft_id": draft_id,
+            "lezione_root": str(lesson_root),
+            "nome": nome,
+            "materia": materia,
+            "materiali": {
+                "audio": [n for n, _ in groups["audio"]],
+                "slides": [n for n, _ in groups["slides"]],
+                "notes": [n for n, _ in groups["notes"]],
+            },
+            "generato": time.time(),
+        }
+        meta_path = target_dir / f".{target.name}.meta.json"
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+
         _set_job(job_id, state="done", step="render", i=len(STEP_NAMES), n=len(STEP_NAMES),
                  pdf=target.name, error="")
     except Exception as e:
@@ -369,6 +391,80 @@ def valida_nome(nome: str):
     return None
 
 
+# ---- Metadati PDF generati ----------------------------------------------------
+
+def _percorso_meta_pdf(materia: str, nome_pdf: str) -> Path:
+    cartella = (PDF_DIR / materia).resolve()
+    if cartella.parent != PDF_DIR or not cartella.is_dir():
+        raise ValueError("Materia non trovata")
+    return cartella / f".{nome_pdf}.meta.json"
+
+
+def leggi_meta_pdf(materia: str, nome_pdf: str) -> dict:
+    """Restituisce i metadati salvati alla generazione del PDF, se esistono."""
+    path = _percorso_meta_pdf(materia, nome_pdf)
+    if not path.is_file():
+        raise ValueError("Nessun metadato trovato per questo PDF")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _percorso_file_typst(lesson_root: Path) -> Path | None:
+    """Restituisce il percorso del file .typ della lezione dentro output/lessons/."""
+    cache = lesson_root / "work" / "book_entry.json"
+    if cache.is_file():
+        try:
+            dati = json.loads(cache.read_text(encoding="utf-8"))
+            nome = dati.get("filename")
+            if nome:
+                p = lesson_root / "output" / "lessons" / nome
+                if p.is_file():
+                    return p
+        except (OSError, ValueError):
+            pass
+    # fallback: cerca qualsiasi .typ in output/lessons/
+    lezioni = lesson_root / "output" / "lessons"
+    if lezioni.is_dir():
+        trovati = sorted(lezioni.glob("*.typ"))
+        if trovati:
+            return trovati[0]
+    return None
+
+
+def _trova_posizione_immagine(contenuto: str, immagine: str) -> str:
+    """Trova il heading di sezione più vicino sopra l'immagine nel file .typ."""
+    righe = contenuto.splitlines()
+    pattern = 'image("' + immagine + '"'
+    for i, linea in enumerate(righe):
+        if pattern in linea:
+            for j in range(i - 1, -1, -1):
+                r = righe[j].strip()
+                if r.startswith('=') and not r.startswith('//'):
+                    titolo = r.lstrip('=').strip()
+                    if titolo:
+                        return titolo
+            return "posizione sconosciuta"
+    return "non trovata nel documento"
+
+
+def _contesto_lezione(lesson_root: Path, cfg: Config) -> Context:
+    """Crea un Context pronto per operare su una lezione già esistente."""
+    lesson = Lesson(lesson_root)
+    lesson.ensure()
+    return Context(lesson, cfg, build_adapters(cfg))
+
+
+def _ricompila_pdf(lesson_root: Path, cfg: Config, pdf_output: Path) -> None:
+    """Ricompila il libro.pdf di una lezione a partire dal template già copiato in output/."""
+    ctx = _contesto_lezione(lesson_root, cfg)
+    template = Path(cfg.book_dir)
+    if not (template / cfg.book_main).exists():
+        raise FileNotFoundError(f"Template non valido: {template}")
+    book = lesson_root / "output"
+    ctx.ad.typst.compile(book / cfg.book_main, pdf_output)
+
+
+# ---- Endpoint per modificare PDF esistenti -----------------------------------
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype, extra=None):
         self.send_response(code)
@@ -408,6 +504,80 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(scan()).encode("utf-8")
             return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
 
+        if path.startswith("/api/lezione/meta"):
+            qs = parse_qs(urlparse(self.path).query)
+            materia = (qs.get("materia") or [""])[0]
+            pdf = (qs.get("pdf") or [""])[0]
+            try:
+                meta = leggi_meta_pdf(materia, pdf)
+                body = json.dumps(meta).encode("utf-8")
+                return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+
+        if path.startswith("/api/lezione/typst"):
+            qs = parse_qs(urlparse(self.path).query)
+            materia = (qs.get("materia") or [""])[0]
+            pdf = (qs.get("pdf") or [""])[0]
+            try:
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                typst_path = _percorso_file_typst(lezione_root)
+                if typst_path is None:
+                    raise ValueError("File .typ della lezione non trovato")
+                contenuto = typst_path.read_text(encoding="utf-8")
+                body = json.dumps({"contenuto": contenuto, "file": typst_path.name}).encode("utf-8")
+                return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+
+        if path.startswith("/api/lezione/immagini"):
+            qs = parse_qs(urlparse(self.path).query)
+            materia = (qs.get("materia") or [""])[0]
+            pdf = (qs.get("pdf") or [""])[0]
+            try:
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                typst_path = _percorso_file_typst(lezione_root)
+                if typst_path is None:
+                    raise ValueError("File .typ della lezione non trovato")
+                contenuto = typst_path.read_text(encoding="utf-8")
+                immagini = []
+                for m in re.finditer(r'image\(\s*"([^"]+)"', contenuto):
+                    percorso = m.group(1)
+                    posizione = _trova_posizione_immagine(contenuto, percorso)
+                    immagini.append({"percorso": percorso, "posizione": posizione})
+                body = json.dumps({"immagini": immagini}).encode("utf-8")
+                return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+
+        if path.startswith("/api/lezione/immagine"):
+            qs = parse_qs(urlparse(self.path).query)
+            materia = (qs.get("materia") or [""])[0]
+            pdf = (qs.get("pdf") or [""])[0]
+            immagine = (qs.get("immagine") or [""])[0]
+            try:
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                typst_path = _percorso_file_typst(lezione_root)
+                if typst_path is None:
+                    return self._json(404, {"errore": "File .typ della lezione non trovato"})
+                lessons_dir = typst_path.parent
+                stem = typst_path.stem
+                nome_file = Path(immagine).name
+                target = (lessons_dir / "images" / stem / nome_file).resolve()
+                # sicurezza: deve stare dentro lessons_dir della lezione
+                if lessons_dir not in target.parents or not target.is_file():
+                    return self._json(404, {"errore": "Immagine non trovata"})
+                ctype, _ = mimetypes.guess_type(str(target))
+                if not ctype:
+                    ctype = "application/octet-stream"
+                body = target.read_bytes()
+                return self._send(200, body, ctype, {"Cache-Control": "no-store"})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+
         tipo = TIPI_STATICI.get(Path(path).suffix.lower())
         if tipo:
             file = file_statico(path)
@@ -443,7 +613,9 @@ class Handler(BaseHTTPRequestHandler):
                          "/api/materie/ordine", "/api/pdf/ordine",
                          "/api/materie/elimina", "/api/pdf/elimina",
                          "/api/bozze/salva", "/api/bozze/elimina", "/api/bozze/file",
-                         "/api/bozze/genera"):
+                         "/api/bozze/genera",
+                         "/api/lezione/modifica-typst", "/api/lezione/rigenera-da-bozza",
+                         "/api/lezione/rimuovi-immagine"):
             return self._send(404, b"Non trovato", "text/plain; charset=utf-8")
         if route == "/api/bozze/file":                 # file grezzo (non JSON): si legge a blocchi
             return self._bozza_file(parse_qs(parsed.query))
@@ -480,6 +652,130 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"errore": str(e)})
             except FileExistsError as e:
                 return self._json(409, {"errore": str(e)})
+
+        if route == "/api/lezione/modifica-typst":
+            try:
+                contenuto = str(data.get("contenuto", ""))
+                materia = str(data.get("materia", "")).strip()
+                pdf = str(data.get("pdf", "")).strip()
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                typst_path = _percorso_file_typst(lezione_root)
+                if typst_path is None:
+                    return self._json(400, {"errore": "File .typ della lezione non trovato"})
+                typst_path.write_text(contenuto, encoding="utf-8")
+                cfg = load_config(CONFIG_FILE)
+                template = Path(cfg.book_dir)
+                cfg.book_dir = str(template if template.is_absolute() else PROJECT_ROOT / template)
+                pdf_output = lezione_root / "output" / "libro.pdf"
+                _ricompila_pdf(lezione_root, cfg, pdf_output)
+                target_dir = (PDF_DIR / materia).resolve()
+                target = target_dir / pdf
+                with target.open("wb") as destinazione:
+                    with pdf_output.open("rb") as sorgente:
+                        shutil.copyfileobj(sorgente, destinazione)
+                return self._json(200, {"ok": True})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+            except Exception as e:
+                return self._json(500, {"errore": str(e)})
+
+        if route == "/api/lezione/rigenera-da-bozza":
+            try:
+                materia = str(data.get("materia", "")).strip()
+                pdf = str(data.get("pdf", "")).strip()
+                bozza_id = str(data.get("bozza_id", "")).strip()
+                if not bozza_id:
+                    return self._json(400, {"errore": "Bozza non specificata"})
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                cartella = (PDF_DIR / materia).resolve()
+                draft = next((b for b in bozze.elenca(cartella) if b["id"] == bozza_id), None)
+                if draft is None:
+                    return self._json(404, {"errore": "Bozza non trovata"})
+                groups = _draft_source_files(materia, bozza_id)
+                lesson = Lesson(lezione_root)
+                lesson.ensure()
+                for kind, entries in groups.items():
+                    for index, (_, source) in enumerate(entries, start=1):
+                        suffix = source.suffix.lower()
+                        if kind == "audio":
+                            target_name = f"registrazione{suffix}"
+                        elif kind == "slides":
+                            target_name = f"slide{suffix}"
+                        else:
+                            target_name = f"appunti-{index:02d}{suffix}"
+                        shutil.copy2(source, lesson.input_dir / target_name)
+                (lesson.input_dir / "lesson.toml").write_text(
+                    "title = " + json.dumps(draft["nome"], ensure_ascii=False) + "\n"
+                    "header = " + json.dumps(draft["nome"], ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+                cfg = load_config(CONFIG_FILE)
+                template = Path(cfg.book_dir)
+                cfg.book_dir = str(template if template.is_absolute() else PROJECT_ROOT / template)
+                cfg.book_subject = materia
+                run_pipeline(lesson, cfg, force=True)
+                generated_pdf = lesson.out_dir / "libro.pdf"
+                if not generated_pdf.is_file():
+                    raise FileNotFoundError("La pipeline non ha prodotto il PDF")
+                target_dir = (PDF_DIR / materia).resolve()
+                target = target_dir / pdf
+                with target.open("wb") as destinazione:
+                    with generated_pdf.open("rb") as sorgente:
+                        shutil.copyfileobj(sorgente, destinazione)
+                meta["materiali"] = {
+                    "audio": [n for n, _ in groups["audio"]],
+                    "slides": [n for n, _ in groups["slides"]],
+                    "notes": [n for n, _ in groups["notes"]],
+                }
+                meta["rigenerato"] = time.time()
+                _percorso_meta_pdf(materia, pdf).write_text(
+                    json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+                try:
+                    bozze.elimina(PDF_DIR, materia, bozza_id)
+                except (OSError, bozze.ErroreBozza):
+                    pass
+                return self._json(200, {"ok": True})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+            except FileExistsError as e:
+                return self._json(409, {"errore": str(e)})
+            except Exception as e:
+                return self._json(500, {"errore": str(e)})
+
+        if route == "/api/lezione/rimuovi-immagine":
+            try:
+                materia = str(data.get("materia", "")).strip()
+                pdf = str(data.get("pdf", "")).strip()
+                immagine = str(data.get("immagine", "")).strip()
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                typst_path = _percorso_file_typst(lezione_root)
+                if typst_path is None:
+                    return self._json(400, {"errore": "File .typ della lezione non trovato"})
+                contenuto = typst_path.read_text(encoding="utf-8")
+                linee = contenuto.splitlines()
+                pattern = 'image("' + immagine + '"'
+                nuove_linee = [l for l in linee if pattern not in l]
+                if len(nuove_linee) == len(linee):
+                    return self._json(404, {"errore": "Immagine non trovata nel documento"})
+                typst_path.write_text("\n".join(nuove_linee) + "\n", encoding="utf-8")
+                cfg = load_config(CONFIG_FILE)
+                template = Path(cfg.book_dir)
+                cfg.book_dir = str(template if template.is_absolute() else PROJECT_ROOT / template)
+                pdf_output = lezione_root / "output" / "libro.pdf"
+                _ricompila_pdf(lezione_root, cfg, pdf_output)
+                target_dir = (PDF_DIR / materia).resolve()
+                target = target_dir / pdf
+                with target.open("wb") as destinazione:
+                    with pdf_output.open("rb") as sorgente:
+                        shutil.copyfileobj(sorgente, destinazione)
+                return self._json(200, {"ok": True})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+            except Exception as e:
+                return self._json(500, {"errore": str(e)})
 
         errore = valida_nome(nome)
         if errore:

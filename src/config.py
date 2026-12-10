@@ -12,6 +12,7 @@ class Config:
     llm_backend: str = "ollama"
     checker_backend: str = "llm"
     typst_backend: str = "typst"
+    typst_ignore_system_fonts: bool = False
 
     language: str = "it"
     asr_model: str = "large-v3-turbo"
