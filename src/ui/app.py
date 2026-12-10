@@ -467,13 +467,17 @@ def _ricompila_pdf(lesson_root: Path, cfg: Config, pdf_output: Path) -> None:
 
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype, extra=None):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        for k, v in (extra or {}).items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):
+            # Il client ha chiuso la connessione (ricarica pagina, scheda chiusa): non è un errore del server
+            pass
 
     def do_GET(self):
         path = urlparse(self.path).path
@@ -615,7 +619,7 @@ class Handler(BaseHTTPRequestHandler):
                          "/api/bozze/salva", "/api/bozze/elimina", "/api/bozze/file",
                          "/api/bozze/genera",
                          "/api/lezione/modifica-typst", "/api/lezione/rigenera-da-bozza",
-                         "/api/lezione/rimuovi-immagine"):
+                         "/api/lezione/rimuovi-immagine", "/api/lezione/rimuovi-immagini"):
             return self._send(404, b"Non trovato", "text/plain; charset=utf-8")
         if route == "/api/bozze/file":                 # file grezzo (non JSON): si legge a blocchi
             return self._bozza_file(parse_qs(parsed.query))
@@ -772,6 +776,48 @@ class Handler(BaseHTTPRequestHandler):
                     with pdf_output.open("rb") as sorgente:
                         shutil.copyfileobj(sorgente, destinazione)
                 return self._json(200, {"ok": True})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+            except Exception as e:
+                return self._json(500, {"errore": str(e)})
+
+        if route == "/api/lezione/rimuovi-immagini":
+            # Elimina più immagini in una volta e ricompila il PDF una sola volta
+            try:
+                materia = str(data.get("materia", "")).strip()
+                pdf = str(data.get("pdf", "")).strip()
+                immagini = data.get("immagini")
+                if not isinstance(immagini, list) or not immagini:
+                    return self._json(400, {"errore": "Nessuna immagine specificata"})
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                typst_path = _percorso_file_typst(lezione_root)
+                if typst_path is None:
+                    return self._json(400, {"errore": "File .typ della lezione non trovato"})
+                contenuto = typst_path.read_text(encoding="utf-8")
+                linee = contenuto.splitlines()
+                totale_rimosse = 0
+                nuove_linee = []
+                for linea in linee:
+                    contiene = any(('image("' + img + '"') in linea for img in immagini)
+                    if contiene:
+                        totale_rimosse += 1
+                    else:
+                        nuove_linee.append(linea)
+                if totale_rimosse == 0:
+                    return self._json(404, {"errore": "Nessuna immagine trovata nel documento"})
+                typst_path.write_text("\n".join(nuove_linee) + "\n", encoding="utf-8")
+                cfg = load_config(CONFIG_FILE)
+                template = Path(cfg.book_dir)
+                cfg.book_dir = str(template if template.is_absolute() else PROJECT_ROOT / template)
+                pdf_output = lezione_root / "output" / "libro.pdf"
+                _ricompila_pdf(lezione_root, cfg, pdf_output)
+                target_dir = (PDF_DIR / materia).resolve()
+                target = target_dir / pdf
+                with target.open("wb") as destinazione:
+                    with pdf_output.open("rb") as sorgente:
+                        shutil.copyfileobj(sorgente, destinazione)
+                return self._json(200, {"ok": True, "rimosse": totale_rimosse})
             except ValueError as e:
                 return self._json(400, {"errore": str(e)})
             except Exception as e:

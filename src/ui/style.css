@@ -957,16 +957,53 @@ main {
   position: absolute;
   left: 50%;
   bottom: 40px;
-  width: 176px;
-  height: 176px;
+  width: 140px;
+  height: 140px;
   padding: 0;
   border: none;
   background: none;
   border-radius: 50%;
   cursor: pointer;
   z-index: 2;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(1);
+  transition: transform 0.2s ease;
   translate: 0 calc(var(--alza, 0px) * -1); /* sollevamento legato allo scorrimento */
+}
+
+.bolla:hover {
+  transform: translateX(-50%) scale(1.15);
+}
+
+/* Quando c'è un PDF aperto (bolla non centrata): più piccola */
+.bolla:not(.centrata) {
+  width: 90px;
+  height: 90px;
+}
+
+/* Radiale riposizionato per la bolla piccola */
+.radiale:not(.centrata) {
+  bottom: 85px; /* 40px dal fondo + 45px = centro della bolla piccola */
+}
+
+/* Ridimensiona i simboli dentro la bolla quando è piccola */
+.bolla:not(.centrata) .bolla-piu {
+  width: 44px;
+  height: 44px;
+}
+.bolla:not(.centrata) .bolla-piu::before,
+.bolla:not(.centrata) .bolla-piu::after {
+  width: 44px;
+  height: 7px;
+}
+.bolla:not(.centrata) .bolla-piu::after {
+  width: 7px;
+  height: 44px;
+}
+.bolla:not(.centrata) .icona-modifica {
+  width: 22px;
+  height: 22px;
+  left: calc(50% + 18px);
+  top: calc(50% + 18px);
 }
 .bolla.centrata {
   bottom: 40px; /* la bolla sta sempre in fondo: la classe resta per la logica esistente */
@@ -1074,14 +1111,14 @@ main {
 .radiale {
   position: absolute;
   left: 50%;
-  bottom: 128px; /* 40px dal fondo + 88px = centro della bolla grande */
+  bottom: 110px; /* 40px dal fondo + 70px = centro della bolla */
   width: 0;
   height: 0;
   z-index: 3;
   translate: 0 calc(var(--alza, 0px) * -1);
 }
 .radiale.centrata {
-  bottom: 128px;
+  bottom: 110px;
 }
 .opz {
   position: absolute;
@@ -1626,6 +1663,32 @@ main {
   .radiale,
   .radiale.centrata {
     bottom: 110px;
+  }
+  .bolla:not(.centrata) {
+    width: 70px;
+    height: 70px;
+  }
+  .radiale:not(.centrata) {
+    bottom: 75px;
+  }
+  .bolla:not(.centrata) .bolla-piu {
+    width: 34px;
+    height: 34px;
+  }
+  .bolla:not(.centrata) .bolla-piu::before,
+  .bolla:not(.centrata) .bolla-piu::after {
+    width: 34px;
+    height: 5px;
+  }
+  .bolla:not(.centrata) .bolla-piu::after {
+    width: 5px;
+    height: 34px;
+  }
+  .bolla:not(.centrata) .icona-modifica {
+    width: 18px;
+    height: 18px;
+    left: calc(50% + 14px);
+    top: calc(50% + 14px);
   }
 }
 

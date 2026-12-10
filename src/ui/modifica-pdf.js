@@ -388,6 +388,9 @@ export async function apriGestioneImmagini() {
     return;
   }
 
+  // Stato: insieme di percorsi immagine selezionati per l'eliminazione
+  const selezionate = new Set();
+
   const elenco = el('div');
   elenco.style.display = 'flex';
   elenco.style.flexDirection = 'column';
@@ -399,27 +402,22 @@ export async function apriGestioneImmagini() {
   elenco.style.padding = '10px';
   elenco.style.background = '#fff';
 
-  // Spinner di caricamento durante la ricompilazione
-  const spinner = el('div');
-  spinner.style.display = 'none';
-  spinner.style.width = '24px';
-  spinner.style.height = '24px';
-  spinner.style.border = '3px solid var(--grigio)';
-  spinner.style.borderTop = '3px solid var(--blu)';
-  spinner.style.borderRadius = '50%';
-  spinner.style.margin = '12px auto';
-  spinner.style.animation = 'spin 0.8s linear infinite';
-  elenco.appendChild(spinner);
-
+  // Stile spinner inline
   const stileSpinner = el('style');
   stileSpinner.textContent = '@keyframes spin { to { transform: rotate(360deg); } }';
   document.head.appendChild(stileSpinner);
 
-  let rimozioneInCorso = false;
+  let eliminazioneInCorso = false;
+
+  function aggiornaPulsanteElimina() {
+    btnElimina.disabled = selezionate.size === 0 || eliminazioneInCorso;
+    btnElimina.textContent = selezionate.size === 0
+      ? 'Elimina selezionate'
+      : `Elimina ${selezionate.size} selezionate`;
+  }
 
   function ridisegna(lista) {
     elenco.innerHTML = '';
-    elenco.appendChild(spinner);
     if (!lista.length) {
       elenco.append(el('div', 'vuoto-lista', 'Nessuna immagine nel documento.'));
       return;
@@ -427,7 +425,8 @@ export async function apriGestioneImmagini() {
     for (const item of lista) {
       // item può essere oggetto {percorso, posizione} o stringa (retro-compatibilità)
       const img = typeof item === 'string' ? item : item.percorso;
-      const posizione = typeof item === 'object' ? item.posizione : '';
+      const posizione = typeof item === 'object' ? (item.posizione || '') : '';
+      const isSel = selezionate.has(img);
 
       const riga = el('div');
       riga.style.display = 'flex';
@@ -436,7 +435,22 @@ export async function apriGestioneImmagini() {
       riga.style.padding = '8px';
       riga.style.border = 'var(--bordo)';
       riga.style.borderRadius = '12px';
-      riga.style.background = '#fff';
+      riga.style.background = isSel ? '#fff3e0' : '#fff';
+      riga.style.transition = 'background 0.15s ease';
+
+      // Checkbox selezione
+      const chk = el('input');
+      chk.type = 'checkbox';
+      chk.checked = isSel;
+      chk.style.width = '20px';
+      chk.style.height = '20px';
+      chk.style.cursor = 'pointer';
+      chk.onchange = () => {
+        if (chk.checked) selezionate.add(img);
+        else selezionate.delete(img);
+        riga.style.background = chk.checked ? '#fff3e0' : '#fff';
+        aggiornaPulsanteElimina();
+      };
 
       // Anteprima immagine
       const imgEl = el('img');
@@ -450,7 +464,6 @@ export async function apriGestioneImmagini() {
       imgEl.alt = img;
       imgEl.onerror = () => {
         imgEl.style.display = 'none';
-        nome.style.fontSize = '13px';
       };
 
       const info = el('div');
@@ -458,52 +471,98 @@ export async function apriGestioneImmagini() {
       info.style.display = 'flex';
       info.style.flexDirection = 'column';
       info.style.gap = '4px';
-      const nome = el('span', null, img);
-      nome.style.fontSize = '13px';
-      nome.style.fontWeight = '700';
-      nome.style.overflowWrap = 'anywhere';
       const pos = el('span', null, posizione ? '📍 ' + posizione : '📍 posizione non rilevata');
-      pos.style.fontSize = '11px';
-      pos.style.color = 'var(--grigio)';
+      pos.style.fontSize = '13px';
       pos.style.fontWeight = '700';
-      info.appendChild(nome, pos);
+      pos.style.overflowWrap = 'anywhere';
+      info.appendChild(pos);
 
-      const btnRimuovi = el('button', 'tb tb-pericolo', 'Rimuovi', async () => {
-        if (rimozioneInCorso) return;
-        rimozioneInCorso = true;
-        spinner.style.display = 'block';
-        btnRimuovi.disabled = true;
-        btnRimuovi.textContent = '…';
-        try {
-          await postJson('/api/lezione/rimuovi-immagine', {
-            materia: m,
-            pdf: f,
-            immagine: img,
-          });
-          const idx = lista.indexOf(item);
-          if (idx >= 0) lista.splice(idx, 1);
-          if (window.ricaricaPdfAttuale) {
-            window.ricaricaPdfAttuale();
-          }
-          ridisegna(lista);
-        } catch (e) {
-          alert('Impossibile rimuovere l\'immagine: ' + e.message);
-        } finally {
-          rimozioneInCorso = false;
-          spinner.style.display = 'none';
-          btnRimuovi.textContent = 'Rimuovi';
-        }
-      });
-      btnRimuovi.style.minHeight = '32px';
-      btnRimuovi.style.fontSize = '12px';
-      btnRimuovi.style.padding = '0 10px';
+      const spinner = el('span');
+      spinner.style.display = 'none';
+      spinner.style.width = '16px';
+      spinner.style.height = '16px';
+      spinner.style.border = '2px solid var(--grigio)';
+      spinner.style.borderTop = '2px solid var(--blu)';
+      spinner.style.borderRadius = '50%';
+      spinner.style.animation = 'spin 0.8s linear infinite';
 
-      riga.append(imgEl, info, btnRimuovi);
+      riga.append(chk, imgEl, info, spinner);
       elenco.append(riga);
     }
   }
 
   ridisegna([...immagini]);
+
+  // Pulsanti in fondo alla modale
+  const btnElimina = el('button', 'tb tb-pericolo', 'Elimina selezionate');
+  btnElimina.disabled = true;
+  btnElimina.style.fontSize = '14px';
+  btnElimina.style.padding = '8px 24px';
+
+  const btnAggiungi = el('button', 'tb', 'Aggiungi foto');
+  btnAggiungi.disabled = true; // placeholder: funzione in arrivo
+  btnAggiungi.title = 'Funzione in arrivo';
+  btnAggiungi.style.fontSize = '14px';
+  btnAggiungi.style.padding = '8px 24px';
+
+  const btnChiudi = el('button', 'tb', 'Chiudi', () => sfondo.remove());
+  btnChiudi.style.fontSize = '14px';
+  btnChiudi.style.padding = '8px 24px';
+
+  btnElimina.onclick = async () => {
+    if (eliminazioneInCorso || selezionate.size === 0) return;
+    eliminazioneInCorso = true;
+    btnElimina.disabled = true;
+    btnAggiungi.disabled = true;
+    btnChiudi.disabled = true;
+
+    try {
+      await postJson('/api/lezione/rimuovi-immagini', {
+        materia: m,
+        pdf: f,
+        immagini: [...selezionate],
+      });
+      // Rimuovi dalla lista locale
+      selezionate.forEach(img => {
+        const idx = immagini.findIndex(item =>
+          typeof item === 'string' ? item === img : item.percorso === img
+        );
+        if (idx >= 0) immagini.splice(idx, 1);
+      });
+      selezionate.clear();
+      if (window.ricaricaPdfAttuale) {
+        window.ricaricaPdfAttuale();
+      }
+      ridisegna([...immagini]);
+    } catch (e) {
+      alert('Impossibile eliminare le immagini: ' + e.message);
+    } finally {
+      eliminazioneInCorso = false;
+      aggiornaPulsanteElimina();
+      btnAggiungi.disabled = true;
+      btnChiudi.disabled = false;
+    }
+  };
+
+  btnAggiungi.onclick = () => {
+    alert('Funzione in arrivo: presto potrai aggiungere nuove foto al documento.');
+  };
+
+  const azioni = el('div');
+  azioni.style.display = 'flex';
+  azioni.style.justifyContent = 'space-between';
+  azioni.style.alignItems = 'center';
+  azioni.style.padding = '12px 22px';
+  azioni.style.borderTop = 'none';
+  azioni.style.background = 'transparent';
+  azioni.style.flexShrink = '0';
+
+  const gruppoSinistra = el('div');
+  gruppoSinistra.style.display = 'flex';
+  gruppoSinistra.style.gap = '10px';
+  gruppoSinistra.append(btnElimina, btnAggiungi);
+
+  azioni.append(gruppoSinistra, btnChiudi);
 
   const sfondo = el('div', 'dialogo-sfondo');
   sfondo.style.zIndex = '200';
@@ -531,14 +590,7 @@ export async function apriGestioneImmagini() {
   interno.style.gap = '14px';
   interno.style.flex = '1';
   interno.style.overflow = 'auto';
-  interno.append(elenco);
-
-  const riga = el('div', 'dialogo-azioni');
-  const btnChiudi = el('button', 'tb', 'Chiudi', () => sfondo.remove());
-  btnChiudi.style.fontSize = '14px';
-  btnChiudi.style.padding = '8px 20px';
-  riga.append(btnChiudi);
-  interno.append(riga);
+  interno.append(elenco, azioni);
 
   box.append(h, interno);
   sfondo.append(box);
