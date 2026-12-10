@@ -363,6 +363,251 @@ export async function apriEditorTypst() {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Aggiungi foto al documento                                        */
+/* ------------------------------------------------------------------ */
+
+export async function apriAggiungiImmagine() {
+  let m, f;
+  try {
+    m = state.aperto.m;
+    f = state.aperto.f;
+    if (!m || !f) throw new Error('Nessun PDF aperto');
+  } catch (e) {
+    alert(e.message);
+    return;
+  }
+
+  let sezioni;
+  try {
+    const d = await getJson(
+      `/api/lezione/sezioni?materia=${encodeURIComponent(m)}&pdf=${encodeURIComponent(f)}`
+    );
+    sezioni = d.sezioni || [];
+  } catch (e) {
+    alert('Impossibile leggere le sezioni del documento: ' + e.message);
+    return;
+  }
+
+  const fileScelta = el('input');
+  fileScelta.type = 'file';
+  fileScelta.accept = '.png,.jpg,.jpeg,.gif,.webp,.svg';
+  fileScelta.hidden = true;
+  document.body.appendChild(fileScelta);
+
+  const errore = el('div');
+  errore.style.color = 'var(--rosso)';
+  errore.style.fontWeight = '700';
+  errore.style.fontSize = '13px';
+  errore.hidden = true;
+
+  const selectSezione = el('select');
+  selectSezione.style.width = '100%';
+  selectSezione.style.minHeight = '44px';
+  selectSezione.style.padding = '0 14px';
+  selectSezione.style.border = 'var(--bordo)';
+  selectSezione.style.borderRadius = 'var(--raggio-piccolo)';
+  selectSezione.style.background = '#fff';
+  selectSezione.style.color = 'var(--inchiostro)';
+  selectSezione.style.fontWeight = '700';
+  selectSezione.style.fontSize = '15px';
+  selectSezione.style.outline = 'none';
+  const optVuoto = el('option', null, 'Scegli la sezione…');
+  optVuoto.value = '';
+  optVuoto.disabled = true;
+  selectSezione.appendChild(optVuoto);
+  for (const s of sezioni) {
+    const opt = el('option', null, ' '.repeat(Math.max(0, s.livello - 1) * 2) + s.titolo);
+    opt.value = s.titolo;
+    selectSezione.appendChild(opt);
+  }
+
+  const posizioneInizio = el('input');
+  posizioneInizio.type = 'radio';
+  posizioneInizio.name = 'posizione';
+  posizioneInizio.value = 'inizio';
+  posizioneInizio.checked = true;
+  const lblInizio = el('span', null, 'Inizio sezione');
+  lblInizio.style.fontSize = '13px';
+  lblInizio.style.fontWeight = '700';
+  lblInizio.style.cursor = 'pointer';
+  const rigaInizio = el('div');
+  rigaInizio.style.display = 'flex';
+  rigaInizio.style.alignItems = 'center';
+  rigaInizio.style.gap = '8px';
+  rigaInizio.style.marginBottom = '8px';
+  rigaInizio.appendChild(posizioneInizio);
+  rigaInizio.appendChild(lblInizio);
+  posizioneInizio.onclick = () => { posizioneInizio.checked = true; };
+  lblInizio.onclick = () => { posizioneInizio.checked = true; };
+
+  const posizioneFine = el('input');
+  posizioneFine.type = 'radio';
+  posizioneFine.name = 'posizione';
+  posizioneFine.value = 'fine';
+  const lblFine = el('span', null, 'Fine sezione');
+  lblFine.style.fontSize = '13px';
+  lblFine.style.fontWeight = '700';
+  lblFine.style.cursor = 'pointer';
+  const rigaFine = el('div');
+  rigaFine.style.display = 'flex';
+  rigaFine.style.alignItems = 'center';
+  rigaFine.style.gap = '8px';
+  rigaFine.appendChild(posizioneFine);
+  rigaFine.appendChild(lblFine);
+  posizioneFine.onclick = () => { posizioneFine.checked = true; };
+  lblFine.onclick = () => { posizioneFine.checked = true; };
+
+  const inputDidascalia = el('input');
+  inputDidascalia.type = 'text';
+  inputDidascalia.placeholder = 'Didascalia (opzionale)';
+  inputDidascalia.style.width = '100%';
+  inputDidascalia.style.minHeight = '44px';
+  inputDidascalia.style.padding = '0 14px';
+  inputDidascalia.style.border = 'var(--bordo)';
+  inputDidascalia.style.borderRadius = 'var(--raggio-piccolo)';
+  inputDidascalia.style.background = '#fff';
+  inputDidascalia.style.color = 'var(--inchiostro)';
+  inputDidascalia.style.fontWeight = '700';
+  inputDidascalia.style.fontSize = '15px';
+  inputDidascalia.style.outline = 'none';
+
+  let caricamento = false;
+  const btnAggiungi = el('button', 'tb tb-primario', 'Aggiungi e ricompila', async () => {
+    if (caricamento) return;
+    if (!fileScelta.files.length) {
+      errore.textContent = 'Scegli un file immagine.';
+      errore.hidden = false;
+      return;
+    }
+    if (!selectSezione.value) {
+      errore.textContent = 'Scegli la sezione dove inserire la foto.';
+      errore.hidden = false;
+      return;
+    }
+    errore.hidden = true;
+    caricamento = true;
+    btnAggiungi.disabled = true;
+    btnAggiungi.textContent = 'Caricamento…';
+    try {
+      const form = new FormData();
+      form.append('file', fileScelta.files[0]);
+      form.append('materia', m);
+      form.append('pdf', f);
+      form.append('sezione', selectSezione.value);
+      form.append('posizione', posizioneInizio.checked ? 'inizio' : 'fine');
+      form.append('didascalia', inputDidascalia.value);
+
+      const r = await fetch('/api/lezione/aggiungi-immagine', {
+        method: 'POST',
+        body: form,
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        throw new Error(d.errore || 'Aggiunta immagine fallita');
+      }
+      if (window.ricaricaPdfAttuale) {
+        window.ricaricaPdfAttuale();
+      }
+      sfondo.remove();
+    } catch (e) {
+      errore.textContent = e.message;
+      errore.hidden = false;
+    } finally {
+      caricamento = false;
+      btnAggiungi.disabled = false;
+      btnAggiungi.textContent = 'Aggiungi e ricompila';
+    }
+  });
+
+  const corpo = el('div');
+  corpo.style.display = 'flex';
+  corpo.style.flexDirection = 'column';
+  corpo.style.gap = '14px';
+
+  const lblFile = el('span', null, 'Scegli immagine:');
+  lblFile.style.fontSize = '13px';
+  lblFile.style.fontWeight = '800';
+  lblFile.style.color = 'var(--inchiostro)';
+  const btnScegliFile = el('button', 'tb', 'Scegli file…', () => fileScelta.click());
+  btnScegliFile.style.fontSize = '14px';
+  btnScegliFile.style.padding = '8px 20px';
+
+  const lblSezione = el('span', null, 'Sezione del documento:');
+  lblSezione.style.fontSize = '13px';
+  lblSezione.style.fontWeight = '800';
+  lblSezione.style.color = 'var(--inchiostro)';
+
+  const lblPosizione = el('span', null, 'Posizione nella sezione:');
+  lblPosizione.style.fontSize = '13px';
+  lblPosizione.style.fontWeight = '800';
+  lblPosizione.style.color = 'var(--inchiostro)';
+
+  const lblDidascalia = el('span', null, 'Didascalia (opzionale):');
+  lblDidascalia.style.fontSize = '13px';
+  lblDidascalia.style.fontWeight = '800';
+  lblDidascalia.style.color = 'var(--inchiostro)';
+
+  corpo.append(lblFile, btnScegliFile, lblSezione, selectSezione, lblPosizione, rigaInizio, rigaFine, lblDidascalia, inputDidascalia, errore);
+
+  const sfondo = el('div', 'dialogo-sfondo');
+  sfondo.style.zIndex = '200';
+  const box = el('div', 'dialogo');
+  box.style.width = 'min(600px, 90vw)';
+  box.style.maxHeight = '85vh';
+  box.style.overflow = 'hidden';
+  box.style.display = 'flex';
+  box.style.flexDirection = 'column';
+
+  const h = el('h2', 'dialogo-titolo', 'Aggiungi foto — ' + f);
+  h.style.margin = '0 -22px 6px';
+  h.style.padding = '12px 20px';
+  h.style.background = 'var(--blu)';
+  h.style.borderBottom = 'var(--bordo-grosso)';
+  h.style.color = '#fff';
+  h.style.fontFamily = 'var(--titolo)';
+  h.style.fontWeight = '800';
+  h.style.fontSize = '19px';
+
+  const interno = el('div');
+  interno.style.padding = '0 22px 20px';
+  interno.style.display = 'flex';
+  interno.style.flexDirection = 'column';
+  interno.style.gap = '14px';
+  interno.style.flex = '1';
+  interno.style.overflow = 'auto';
+  interno.append(corpo);
+
+  const azioni = el('div');
+  azioni.style.display = 'flex';
+  azioni.style.justifyContent = 'space-between';
+  azioni.style.alignItems = 'center';
+  azioni.style.padding = '12px 22px';
+  azioni.style.borderTop = 'none';
+  azioni.style.background = 'transparent';
+  azioni.style.flexShrink = '0';
+
+  const btnAnnulla = el('button', 'tb', 'Annulla', () => sfondo.remove());
+  btnAnnulla.style.fontSize = '14px';
+  btnAnnulla.style.padding = '8px 24px';
+
+  azioni.append(btnAnnulla, btnAggiungi);
+
+  box.append(h, interno, azioni);
+  sfondo.append(box);
+  document.body.append(sfondo);
+
+  fileScelta.addEventListener('change', () => {
+    if (fileScelta.files.length) {
+      btnScegliFile.textContent = fileScelta.files[0].name;
+      btnScegliFile.style.background = 'var(--menta)';
+    } else {
+      btnScegliFile.textContent = 'Scegli file…';
+      btnScegliFile.style.background = '';
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /*  Gestione immagini (invariata, solo stile leggermente ritoccato)   */
 /* ------------------------------------------------------------------ */
 
@@ -500,8 +745,6 @@ export async function apriGestioneImmagini() {
   btnElimina.style.padding = '8px 24px';
 
   const btnAggiungi = el('button', 'tb', 'Aggiungi foto');
-  btnAggiungi.disabled = true; // placeholder: funzione in arrivo
-  btnAggiungi.title = 'Funzione in arrivo';
   btnAggiungi.style.fontSize = '14px';
   btnAggiungi.style.padding = '8px 24px';
 
@@ -539,14 +782,11 @@ export async function apriGestioneImmagini() {
     } finally {
       eliminazioneInCorso = false;
       aggiornaPulsanteElimina();
-      btnAggiungi.disabled = true;
       btnChiudi.disabled = false;
     }
   };
 
-  btnAggiungi.onclick = () => {
-    alert('Funzione in arrivo: presto potrai aggiungere nuove foto al documento.');
-  };
+  btnAggiungi.onclick = apriAggiungiImmagine;
 
   const azioni = el('div');
   azioni.style.display = 'flex';

@@ -446,6 +446,103 @@ def _trova_posizione_immagine(contenuto: str, immagine: str) -> str:
     return "non trovata nel documento"
 
 
+def _estrai_sezioni_typst(contenuto: str) -> list[dict]:
+    """Estrae le sezioni (heading Typst) da un file .typ con indice di riga."""
+    sezioni = []
+    righe = contenuto.splitlines()
+    for i, linea in enumerate(righe):
+        m = re.match(r'^(=+)\s+(.+)$', linea.strip())
+        if m:
+            sezioni.append({
+                "riga": i,
+                "livello": len(m.group(1)),
+                "titolo": m.group(2).strip(),
+            })
+    return sezioni
+
+
+def _inserisci_immagine_typst(contenuto: str, sezione_titolo: str, posizione: str,
+                               percorso_immagine: str, didascalia: str) -> str:
+    """Inserisce una riga #figure(...) nel .typ dentro la sezione indicata."""
+    righe = contenuto.splitlines()
+    # Trova la riga del heading della sezione
+    idx_sezione = None
+    for i, linea in enumerate(righe):
+        m = re.match(r'^(=+)\s+(.+)$', linea.strip())
+        if m and m.group(2).strip() == sezione_titolo:
+            idx_sezione = i
+            break
+    if idx_sezione is None:
+        raise ValueError(f"Sezione '{sezione_titolo}' non trovata")
+
+    # Costruisce la riga Typst
+    if didascalia:
+        riga_figura = f'#figure(image("{percorso_immagine}", width: 80%), caption: [{didascalia}])'
+    else:
+        riga_figura = f'#figure(image("{percorso_immagine}", width: 80%))'
+
+    # Trova dove inserire: inizio (dopo il heading) o fine (prima del prossimo heading dello stesso livello o superiore)
+    if posizione == "inizio":
+        insert_at = idx_sezione + 1
+    else:  # "fine"
+        insert_at = len(righe)
+        livello_sezione = len(re.match(r'^(=+)', righe[idx_sezione]).group(1))
+        for j in range(idx_sezione + 1, len(righe)):
+            m2 = re.match(r'^(=+)\s+', righe[j].strip())
+            if m2 and len(m2.group(1)) <= livello_sezione:
+                insert_at = j
+                break
+
+    righe.insert(insert_at, riga_figura)
+    return "\n".join(righe) + "\n"
+
+
+def _parse_multipart(self) -> tuple[dict, list]:
+    """Parsa il body multipart/form-data usando il modulo email della stdlib."""
+    import email
+    from email import policy
+
+    content_type = self.headers.get('Content-Type', '')
+    if not content_type.startswith('multipart/form-data'):
+        return {}, {}
+
+    content_length = int(self.headers.get('Content-Length', 0))
+    body = self.rfile.read(content_length)
+
+    # Costruisci un messaggio email completo: header + body
+    msg_str = f"Content-Type: {content_type}\r\n\r\n".encode() + body
+    msg = email.message_from_bytes(msg_str, policy=policy.default)
+
+    campi: dict = {}
+    files: list = []
+
+    for parte in msg.iter_parts():
+        nome = None
+        filename = parte.get_filename()
+        cd = parte.get('Content-Disposition', '')
+        if cd:
+            for token in cd.split(';'):
+                token = token.strip()
+                if token.startswith('name='):
+                    nome = token.split('=', 1)[1].strip('"')
+        if nome is None:
+            continue
+        payload = parte.get_payload(decode=True)
+        if payload is None:
+            payload = b''
+
+        if filename:
+            files.append({
+                'nome': nome,
+                'filename': filename,
+                'corpo': payload,
+            })
+        else:
+            campi[nome] = payload.decode('utf-8', errors='replace')
+
+    return campi, files
+
+
 def _contesto_lezione(lesson_root: Path, cfg: Config) -> Context:
     """Crea un Context pronto per operare su una lezione già esistente."""
     lesson = Lesson(lesson_root)
@@ -556,6 +653,23 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"errore": str(e)})
 
+        if path.startswith("/api/lezione/sezioni"):
+            qs = parse_qs(urlparse(self.path).query)
+            materia = (qs.get("materia") or [""])[0]
+            pdf = (qs.get("pdf") or [""])[0]
+            try:
+                meta = leggi_meta_pdf(materia, pdf)
+                lezione_root = Path(meta["lezione_root"])
+                typst_path = _percorso_file_typst(lezione_root)
+                if typst_path is None:
+                    return self._json(400, {"errore": "File .typ della lezione non trovato"})
+                contenuto = typst_path.read_text(encoding="utf-8")
+                sezioni = _estrai_sezioni_typst(contenuto)
+                body = json.dumps({"sezioni": sezioni}).encode("utf-8")
+                return self._send(200, body, "application/json", {"Cache-Control": "no-store"})
+            except ValueError as e:
+                return self._json(400, {"errore": str(e)})
+
         if path.startswith("/api/lezione/immagine"):
             qs = parse_qs(urlparse(self.path).query)
             materia = (qs.get("materia") or [""])[0]
@@ -613,16 +727,21 @@ class Handler(BaseHTTPRequestHandler):
         POST /api/pdf/rinomina      {"materia": "Fisica", "vecchio": "a.pdf", "nome": "b"} -> rinomina il file"""
         parsed = urlparse(self.path)
         route = parsed.path
+        #print(f"POST {route} from {self.client_address}")
         if route not in ("/api/materie", "/api/materie/rinomina", "/api/pdf/rinomina",
                          "/api/materie/ordine", "/api/pdf/ordine",
                          "/api/materie/elimina", "/api/pdf/elimina",
                          "/api/bozze/salva", "/api/bozze/elimina", "/api/bozze/file",
                          "/api/bozze/genera",
                          "/api/lezione/modifica-typst", "/api/lezione/rigenera-da-bozza",
-                         "/api/lezione/rimuovi-immagine", "/api/lezione/rimuovi-immagini"):
+                         "/api/lezione/rimuovi-immagine", "/api/lezione/rimuovi-immagini",
+                         "/api/lezione/sezioni", "/api/lezione/aggiungi-immagine"):
             return self._send(404, b"Non trovato", "text/plain; charset=utf-8")
         if route == "/api/bozze/file":                 # file grezzo (non JSON): si legge a blocchi
             return self._bozza_file(parse_qs(parsed.query))
+        if route == "/api/lezione/aggiungi-immagine":
+            print(f"POST {route} from {self.client_address}")
+            return self._aggiungi_immagine()
         try:
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(min(length, 1_000_000)) or b"{}")
@@ -822,7 +941,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"errore": str(e)})
             except Exception as e:
                 return self._json(500, {"errore": str(e)})
-
         errore = valida_nome(nome)
         if errore:
             return self._json(400, {"errore": errore})
@@ -971,6 +1089,74 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"errore": "Richiesta non valida"})
         except OSError:
             return self._json(500, {"errore": "Impossibile salvare il file"})
+
+    def _aggiungi_immagine(self):
+        """POST /api/lezione/aggiungi-immagine  (multipart: file + campi materia, pdf, sezione, posizione, didascalia)"""
+        try:
+            campi, files = _parse_multipart(self)
+            if not files:
+                return self._json(400, {"errore": "Nessun file immagine ricevuto"})
+            file_item = files[0]
+
+            materia = str(campi.get("materia", "")).strip()
+            pdf = str(campi.get("pdf", "")).strip()
+            sezione = str(campi.get("sezione", "")).strip()
+            posizione = str(campi.get("posizione", "inizio")).strip()
+            didascalia = str(campi.get("didascalia", "")).strip()
+
+            if not materia or not pdf or not sezione:
+                return self._json(400, {"errore": "Dati mancanti"})
+
+            meta = leggi_meta_pdf(materia, pdf)
+            lezione_root = Path(meta["lezione_root"])
+            typst_path = _percorso_file_typst(lezione_root)
+            if typst_path is None:
+                return self._json(400, {"errore": "File .typ della lezione non trovato"})
+
+            lessons_dir = typst_path.parent
+            stem = typst_path.stem
+            images_dir = lessons_dir / "images" / stem
+            images_dir.mkdir(parents=True, exist_ok=True)
+
+            nome_file = os.path.basename(file_item["filename"])
+            nome_file = "".join(c if c.isalnum() or c in "._-" else "_" for c in nome_file)
+            target = images_dir / nome_file
+            if target.exists():
+                base, ext = os.path.splitext(nome_file)
+                n = 2
+                while target.exists():
+                    target = images_dir / f"{base} ({n}){ext}"
+                    n += 1
+            with target.open("wb") as out:
+                out.write(file_item["corpo"])
+
+            percorso_relativo = f"images/{stem}/{target.name}"
+
+            contenuto = typst_path.read_text(encoding="utf-8")
+            nuovo_contenuto = _inserisci_immagine_typst(
+                contenuto, sezione, posizione, percorso_relativo, didascalia
+            )
+            typst_path.write_text(nuovo_contenuto, encoding="utf-8")
+
+            cfg = load_config(CONFIG_FILE)
+            template = Path(cfg.book_dir)
+            cfg.book_dir = str(template if template.is_absolute() else PROJECT_ROOT / template)
+            pdf_output = lezione_root / "output" / "libro.pdf"
+            _ricompila_pdf(lezione_root, cfg, pdf_output)
+
+            target_dir = (PDF_DIR / materia).resolve()
+            target_pdf = target_dir / pdf
+            with target_pdf.open("wb") as destinazione:
+                with pdf_output.open("rb") as sorgente:
+                    shutil.copyfileobj(sorgente, destinazione)
+
+            return self._json(200, {"ok": True})
+        except ValueError as e:
+            return self._json(400, {"errore": str(e)})
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return self._json(500, {"errore": str(e)})
 
     def log_message(self, *args):
         pass  # niente log rumorosi nel terminale
