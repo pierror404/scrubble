@@ -9,7 +9,7 @@
 #v(12pt)
 
 #text(size: 16pt)[
-  Generato da *Claudy-notes*
+  Generato da *Scrubble*
 ]
 
 #v(12pt)

@@ -1,4 +1,4 @@
-# Claudy-notes
+# Scrubble
 
 Progetto di Gestione dell'Innovazione e dei Progetti del gruppo Claudyboys
 
