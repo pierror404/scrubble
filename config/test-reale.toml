@@ -1,0 +1,43 @@
+# Backend: "fake" permette di provare la pipeline senza modelli.
+asr_backend = "faster-whisper"          # faster-whisper | parakeet | fake
+embed_backend = "sentence-transformers" # sentence-transformers | fake
+llm_backend = "ollama"                  # ollama | fake
+checker_backend = "llm"                 # llm | fake
+typst_backend = "typst"                 # typst | fake
+
+language = "it"
+asr_model = "large-v3-turbo"
+embed_model = "BAAI/bge-m3"
+llm_model = "gemma4:e4b"                  # controlla i nomi con: ollama list | llm_model = "gemma4:e4b"
+ollama_host = "http://localhost:11434"
+llm_num_ctx = 8192
+
+# Blocchi di trascrizione
+pause_s = 2.5
+min_block_chars = 150
+max_block_chars = 700
+long_sentence_words = 60
+max_removed_ratio = 0.25
+
+# Slide
+slide_dpi = 150
+visual_min_drawings = 10
+
+# Allineamento
+jump_penalty = 0.02
+min_confidence = 0.35
+
+# Piano
+llm_rewrite = true
+llm_bold = true
+max_bold_terms = 6
+fallback_section_blocks = 8
+
+# Controllo
+min_support = 0.5
+
+# Libro (la cartella del template, copiata in book_dir)
+book_dir = "data/libro"
+book_main = "index.typ"
+book_title = ""      # se vuoto, functions.typ non viene toccato
+book_subject = ""

@@ -1,4 +1,4 @@
-# Claudy-notes
+# Scrubble
 
 Progetto di Gestione dell'Innovazione e dei Progetti del gruppo Claudyboys
 Da registrazione, slide e appunti a un capitolo in PDF per ogni lezione.
@@ -110,6 +110,9 @@ Ogni backend si può impostare a `"fake"` singolarmente.
 python -m pytest test/test-smoke.py
 ```
  
+## Avviare l'interfaccia
+
+Su Windows, fai doppio clic su `avvia-ui.bat`: si aprirà Scrubble nel browser. Dalla UI puoi creare una materia, caricare una registrazione audio e/o un PDF di slide, aggiungere appunti `.md` o `.txt`, generare il capitolo e leggere il PDF risultante. La generazione usa i modelli e il template configurati in `config/default.toml`.
 
 ##Struttura delle cartelle:
 

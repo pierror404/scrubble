@@ -25,7 +25,7 @@ STEPS = [
     Step("align", align.run, ("work/alignment.json",)),
     Step("plan", plan.run, ("work/plan.json", "work/blocks_final.json")),
     Step("check", check.run, ("work/check.json",)),
-    Step("render", render.run, ("output/libro.pdf",)),
+    Step("render", render.run, ("output/libro.pdf", "output/.render-v2")),
 ]
 STEP_NAMES = [s.name for s in STEPS]
 

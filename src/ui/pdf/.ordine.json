@@ -1,0 +1,15 @@
+{
+ "materie": [
+  "Digital_Health_AB",
+  "IoT",
+  "Dino"
+ ],
+ "pdf": {
+  "Digital_Health_AB": [
+   "Module1-Introduction_to_the_Course_and_DH.pdf",
+   "Module2-Determinants of Health.pdf",
+   "Module3-Today Healthcare Delivery System.pdf",
+   "Module4-The Future of Health.pdf"
+  ]
+ }
+}

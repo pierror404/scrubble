@@ -1,5 +1,5 @@
 #import "functions.typ": title, version, subject
-#set document(title: title, author: "Claudy-notes")
+#set document(title: title, author: "Scrubble")
 
 
 // Default style
